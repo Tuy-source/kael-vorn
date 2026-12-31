@@ -95,7 +95,7 @@ body.plein .map{position:fixed;inset:env(safe-area-inset-top,0px) 0 calc(56px + 
 <script>
 /* ===== MULTIJOUEUR : RÉGLAGES (le seul fichier à modifier) ===== */
 const FIREBASE_CONFIG={apiKey:"AIzaSyCOPPh6FR7vphSg-UZpUyl1nrGRqxL3iRU",authDomain:"kael-vorn.firebaseapp.com",databaseURL:"https://kael-vorn-default-rtdb.europe-west1.firebasedatabase.app",projectId:"kael-vorn",storageBucket:"kael-vorn.firebasestorage.app",messagingSenderId:"600809053217",appId:"1:600809053217:web:bb1b2d0a4b43d9479f5760"}; // null = jeu solo
-const TEST_POUR_TOUS=true;    // false = mode test réservé au compte admin
+const TEST_POUR_TOUS=false;    // false = mode test réservé au compte admin
 const ADMIN_PSEUDO="tuy";     // compte qui voit la page Admin (à changer aussi dans regles-firebase.json)
 
 /* ===== DONNÉES (tout ce qui s’équilibre est ici) ===== */
@@ -606,7 +606,7 @@ function maxAll(){const s=sts(),upl=(b,to)=>{for(let L=b.l+1;L<=to;L++){const c=
  S.eq=[];S.eqn=0;for(const p in SMP)for(let k=0;k<6;k++)mk(SMP[p],k,"l",10,BEST[p]);for(let k=0;k<6;k++)mk("seigneur",k,"l",10,"lord");for(let k=0;k<6;k++)mk("ambass",k,"l",10,null);
  ["valdrak","sylvara","khadar","maerak"].forEach(c=>{for(let k=0;k<6;k++){const q=mk(c,k,"l",10,null);if(c==civ()&&pst(q).length)wear(q,"lord")}});
  calcRS();view="test";save();render();toast("Compte à fond : tout est au max")}
-function testMax(){return `<div class="cd"><b>🚀 Tout max</b><p class="mu">Château 30 et tous les bâtiments au max, Seigneur 100 (points en priorité sur l’économie), auras, 63 recherches, 45 héros niv. 60 étoilés ×5, les meilleurs héros en poste et équipement Légendaire niv. 10 porté. Regarde ensuite la carte Stats ci-dessous.</p><div class="row"><button onclick="maxAll()">Tout maxer</button><span><button class="s" onclick="matG()">+matériaux</button> <button class="s" onclick="expl()">+sets civ</button></span></div></div>`}
+function testMax(){return `<div class="cd"><b>🚀 Tout max</b><p class="mu">Château 30 et tous les bâtiments au max, Seigneur 100 (points en priorité sur l’économie), auras, 63 recherches, 45 héros niv. 60 étoilés ×5, les meilleurs héros en poste et équipement Légendaire niv. 10 porté. Les stats se voient dans Menu → Stats et récap.</p><div class="row"><button onclick="maxAll()">Tout maxer</button><span><button class="s" onclick="matG()">+matériaux</button> <button class="s" onclick="expl()">+sets civ</button></span></div></div>`}
 /* ===== SETS DE COMBAT (9) + BONUS DE SET + STATS PAR SOURCE ===== */
 const NB={c:1,r:2,e:3,l:4},SF={c:.3,r:.5,e:.75,l:1},RK2=["c","r","e","l"];
 Object.assign(RS,{pen:"Pénétration DEF ennemie",moral:"Moral des troupes",capa:"Capacité d’armée",resi:"Résistance",invis:"Invisibilité de marche",range:"Portée",salvo:"Salve d’ouverture",harvc:"Récolte de cristaux",loot:"Pillage",fpen:"Pénétration des fortifications",srange:"Portée de siège",rdmg:"Résistance aux dégâts",pvg:"PV garnison",rsie:"Résistance aux sièges",harvbp:"Récolte Bois/Pierre",harvr:"Récolte ressources rares"});
@@ -661,7 +661,7 @@ function maxAll(){const s=sts(),upl=(b,to)=>{for(let L=b.l+1;L<=to;L++){const c=
  [["guerrier","sol"],["eclair","gar"],["chasseur","pet"],["gardien","bra"]].forEach(([st,w])=>{for(let k=0;k<6;k++)mk(st,k,"r",7,w)});
  ["valdrak","sylvara","khadar","maerak"].forEach(c=>{for(let k=0;k<6;k++){const q=mk(c,k,"l",10,null);if(c==civ()&&(k==0||pst(q).length))wear(q,"lord")}});
  calcRS();view="test";save();render();toast("Compte à fond : tout est au max")}
-function testMax(){return `<div class="cd"><b>🚀 Tout max</b><p class="mu">Château 30 et tous les bâtiments au max, Seigneur 100 (points en priorité sur l’économie), auras, 63 recherches, 45 héros niv. 60 étoilés ×5, les meilleurs héros en poste, et tous les sets équipés : postes, Seigneur, civilisation (3 pièces sur le Seigneur), 4 sets d’attaque sur les commandants, polyvalent et sets de transition sur d’autres héros. Regarde ensuite la carte Stats ci-dessous.</p><div class="row"><button onclick="maxAll()">Tout maxer</button><span><button class="s" onclick="matG()">+matériaux</button> <button class="s" onclick="expl()">+sets civ</button></span></div></div>`}
+function testMax(){return `<div class="cd"><b>🚀 Tout max</b><p class="mu">Château 30 et tous les bâtiments au max, Seigneur 100 (points en priorité sur l’économie), auras, 63 recherches, 45 héros niv. 60 étoilés ×5, les meilleurs héros en poste, et tous les sets équipés : postes, Seigneur, civilisation (3 pièces sur le Seigneur), 4 sets d’attaque sur les commandants, polyvalent et sets de transition sur d’autres héros. Les stats se voient dans Menu → Stats et récap.</p><div class="row"><button onclick="maxAll()">Tout maxer</button><span><button class="s" onclick="matG()">+matériaux</button> <button class="s" onclick="expl()">+sets civ</button></span></div></div>`}
 /* ===== PAGE TEST DÉPLACÉE DANS LA BOUTIQUE (onglet « Test ») ===== */
 const _sh=V.shop;V.shop=function(){if(tab=="test")return `<div class="tabs"><button class="s" onclick="tab='packs';render()">Packs (€ fictifs)</button><button class="s" onclick="tab='or';render()">Boutique Or</button><button onclick="tab='test';render()">🧪 Test</button></div>`+V.test();
  return _sh().replace(">Boutique Or</button></div>",">Boutique Or</button><button class=\"s\" onclick=\"tab='test';render()\">🧪 Test</button></div>")};
@@ -778,7 +778,7 @@ function eqWorn(){const L=eqn().filter(p=>p.w==EW),p=ESL!=null?L.find(q=>q.k==ES
  if(ESL!=null){h+=`<div class="box"><div class="ql">${p?"PIÈCE "+(ESL+1)+" SÉLECTIONNÉE":"EMPLACEMENT "+SL[ESL].toUpperCase()+" VIDE"}</div>`+(p?`<div class="br"><span>${pnm(p)}</span><b>${RN[p.r]} · niv. ${p.l}/${MXL[p.r]}</b></div><div class="mu">${stx(p,p.r,p.l)}</div><div class="acts"><button class="o" onclick="eqUn(${p.i})">Retirer</button><button class="g" ${p.l>=MXL[p.r]?"disabled":""} onclick="eqUp(${p.i})">Améliorer</button><button onclick="EPI=!EPI;render()">Changer la pièce</button></div>`:`<div class="acts"><button onclick="EPI=!EPI;render()">Choisir une pièce</button></div>`)+`</div>`;
   if(EPI){const c=eqn().filter(q=>q.k==ESL&&q!==p&&okW(q,EW));h+=c.length?c.map(q=>`<div class="cd row"><div><b>${pnm(q)}</b> <span class="mu">${RN[q.r]} niv. ${q.l}</span><br><span class="mu">${stx(q,q.r,q.l)}${q.w?" · porté par "+wn(q.w):""}</span></div><button onclick="eqEq(${q.i},'${EW}');EPI=false;render()">Équiper</button></div>`).join(""):`<p class="mu">Aucune pièce compatible en inventaire. Fabrique-en dans l’onglet Fabriquer.</p>`}}
  return h}
-function eqInv(){const L=eqn();if(!L.length)return `<p class="mu">Aucune pièce. Fabrique-en ou utilise l’onglet Test de la Boutique.</p>`;return L.map(p=>`<div class="cd"><div class="row"><b>${pnm(p)}</b><span class="mu">${RN[p.r]} · ${SL[p.k]} · niv. ${p.l}/${MXL[p.r]}</span></div><div class="mu">${SETS[p.s][0]}<br>${stx(p,p.r,p.l)}<br>Porté par : ${wn(p.w)}</div><div class="acts"><button class="g" ${p.l>=MXL[p.r]?"disabled":""} onclick="eqUp(${p.i})">Améliorer</button>${p.w?`<button class="o" onclick="eqUn(${p.i})">Retirer</button>`:(okW(p,EW)?`<button onclick="eqEq(${p.i},'${EW}')">Équiper sur ${wn(EW)}</button>`:"")}</div></div>`).join("")}
+function eqInv(){const L=eqn();if(!L.length)return `<p class="mu">Aucune pièce. Fabrique-en ou prends un équipement complet avec « Tout max » (Boutique).</p>`;return L.map(p=>`<div class="cd"><div class="row"><b>${pnm(p)}</b><span class="mu">${RN[p.r]} · ${SL[p.k]} · niv. ${p.l}/${MXL[p.r]}</span></div><div class="mu">${SETS[p.s][0]}<br>${stx(p,p.r,p.l)}<br>Porté par : ${wn(p.w)}</div><div class="acts"><button class="g" ${p.l>=MXL[p.r]?"disabled":""} onclick="eqUp(${p.i})">Améliorer</button>${p.w?`<button class="o" onclick="eqUn(${p.i})">Retirer</button>`:(okW(p,EW)?`<button onclick="eqEq(${p.i},'${EW}')">Équiper sur ${wn(EW)}</button>`:"")}</div></div>`).join("")}
 function eqForge(){const fs=Object.keys(SETS).filter(s=>SETS[s][1]!="c");if(!RA(FS).includes(FR2))FR2=RA(FS)[0];const q0={s:FS,k:FK,r:FR2};
  let h=`<p class="mu">Forge niveau ${fgL()}</p><div class="ql">1 · CHOISIR LE SET</div><div class="chips">`+fs.map(s=>`<button class="chip ${FS==s?"on":""}" onclick="FS='${s}';render()">${SETS[s][0]}</button>`).join("")+`</div><div class="ql">2 · CHOISIR LA PIÈCE</div><div class="pcs">`+SL.map((n,k)=>`<div class="slot sm ${FK==k?"sel":""}" onclick="FK=${k};render()"><b>P${k+1}</b></div>`).join("")+`</div><div class="mu">${pnm(q0)} · ${stx(q0,FR2,MXL[FR2])}</div><div class="ql">3 · CHOISIR LA RARETÉ</div><div class="chips">`+RA(FS).map(r=>`<button class="chip ${FR2==r?"on":""}" onclick="FR2='${r}';render()">${RN[r]}</button>`).join("")+`</div>`;
  const c=crc(FR2,FS),miss=!hv(c)||fgL()<FRL[FR2];
@@ -1884,8 +1884,11 @@ habiller(document.body);
 new MutationObserver(()=>habiller(document.body)).observe(document.body,{childList:true,subtree:true,characterData:true});
 
 /* mode test réservé à l’admin (voir 00-config.js) */
-const boutiqueAvecTest=V.shop;V.shop=function(){if(testOK())return boutiqueAvecTest();if(SHT==4||tab=="test"){SHT=0;tab="packs"}
- return boutiqueAvecTest().replace(/<button[^>]*>(🧪 )?Test<\/button>/g,"")};
+const boutiqueAvecTest=V.shop;V.shop=function(){if(testOK())return boutiqueAvecTest();
+ /* joueurs : l’onglet Test devient « Gratuit » (ressources, tout max, récap) */
+ if(tab=="test"){SHT=4;tab="packs"}
+ if(SHT==4)return `<h2>Boutique</h2><div class="tabs2">`+["Packs","Accélér.","VIP","Offres","Gratuit"].map((n,i)=>`<button class="${SHT==i?"on":""}" onclick="SHT=${i};render()">${n}</button>`).join("")+`</div><div class="cd"><button onclick="giveR()">+10M ressources, +100k 💎, +10 000 Or</button></div>`+testMax()+recap();
+ return boutiqueAvecTest().replace(/>(🧪 )?Test<\/button>/g,">Gratuit</button>")};
 
 /* ===== CARTE COMMUNE : villes et marches des autres joueurs, en direct ===== */
 let AUTRES={},decalage=0,derniereSig="",dernierEnvoi=0,carteErreur=false;
@@ -2175,15 +2178,17 @@ const trM=()=>Object.fromEntries(Object.entries(CPM.tr).map(([k,v])=>[k,[...v]])
 const hbM=()=>CPM.h.reduce((a,i)=>a+bonusH(i),0),nbM2=()=>Object.values(CPM.tr).flat().reduce((a,b)=>a+b,0);
 const forceM=()=>Math.round(avecTroupes(trM(),hbM(),power));
 function fixM(id,r,n){CPM.tr[id]=CPM.tr[id]||[0,0,0,0,0];CPM.tr[id][r]=Math.max(0,Math.min(S.tr[id][r],Math.floor(+n||0)));vueM()}
+/* pendant la saisie on ne redessine pas la fenêtre : sinon le clavier se ferme et le bouton Envoyer bouge */
+function saisirM(id,r,e){CPM.tr[id]=CPM.tr[id]||[0,0,0,0,0];const n=Math.max(0,Math.min(S.tr[id][r],Math.floor(+e.value||0)));CPM.tr[id][r]=n;if(+e.value>n)e.value=n;$("#cpm_n").textContent=fmt(nbM2());$("#cpm_f").textContent=fmt(forceM());$("#cpm_ok").disabled=!nbM2()}
 function toutM(){for(const id in S.tr||{})CPM.tr[id]=[...S.tr[id]];CPM.h=Object.keys(HR_()).filter(i=>!occupes().includes(i)).sort((a,b)=>bonusH(b)-bonusH(a)).slice(0,3);vueM()}
 function herosM(i){const k=CPM.h.indexOf(i);if(k>=0)CPM.h.splice(k,1);else if(CPM.h.length<3)CPM.h.push(i);vueM()}
 const TITREM={rally:"Ouvrir un rallye",join:"Rejoindre le rallye",gar:"Envoyer une garnison",trone:"Armée vers le Trône"};
 function vueM(){if(!CPM)return;const c=CPM.key[0]=="j"?cible(CPM.key):cible(CPM.key);let h=sheetTop(TITREM[CPM.mode],c?c.n:"")+`<button onclick="toutM()">✨ Tout envoyer</button> <h3>Soldats</h3>`;let vide=true;
- for(const id in S.tr||{})S.tr[id].forEach((st,r)=>{if(!st)return;vide=false;h+=`<div class="lig"><span>${TR[id][0]} R${r+1} <small class="mu">/ ${fmt(st)}</small></span><input class="inp" type="number" inputmode="numeric" value="${CPM.tr[id]?.[r]||0}" onchange="fixM('${id}',${r},this.value)"><button class="s" onclick="fixM('${id}',${r},${st})">Max</button></div>`});
+ for(const id in S.tr||{})S.tr[id].forEach((st,r)=>{if(!st)return;vide=false;h+=`<div class="lig"><span>${TR[id][0]} R${r+1} <small class="mu">/ ${fmt(st)}</small></span><input class="inp" type="number" inputmode="numeric" value="${CPM.tr[id]?.[r]||0}" data-cp="${id}${r}" oninput="saisirM('${id}',${r},this)"><button class="s" onclick="fixM('${id}',${r},${st})">Max</button></div>`});
  if(vide)h+=`<p class="mu">Aucune troupe disponible : entraîne-en dans une Caserne.</p>`;
  h+=`<h3>Héros (${CPM.h.length}/3)</h3><div class="zb wrap">`+Object.keys(HR_()).filter(i=>!occupes().includes(i)).map(i=>`<button class="${CPM.h.includes(i)?"":"s"}" onclick="herosM('${i}')">${HD[i][0]} +${Math.round(bonusH(i)*100)} %</button>`).join("")+`</div>`;
  if(CPM.mode=="rally")h+=`<h3>Temps de rassemblement</h3><div class="zb">`+DUREES.map(([s],i)=>`<button class="${CPM.d==i?"":"s"}" onclick="CPM.d=${i};vueM()">${s/60} min</button>`).join("")+`</div>`;
- sheetBox(h+`<p>Soldats : <b>${fmt(nbM2())}</b> · Force : <b>${fmt(forceM())}</b></p><button ${nbM2()?"":"disabled"} onclick="envoyerM()">Envoyer</button>`)}
+ sheetBox(h+`<p>Soldats : <b id="cpm_n">${fmt(nbM2())}</b> · Force : <b id="cpm_f">${fmt(forceM())}</b></p><button id="cpm_ok" ${nbM2()?"":"disabled"} onclick="envoyerM()">Envoyer</button>`)}
 /* retire les troupes de la ville et renvoie le paquet envoyé */
 function prelever(){const tr=trM(),p={tr,h:[...CPM.h],f:forceM()},mt={};for(const t in STB)mt[t]=multType(t)*(1+hbM());p.mt=mt;for(const id in tr)tr[id].forEach((n,r)=>S.tr[id][r]-=n);return p}
 function rendre(p){if(!p)return;for(const id in p.tr){S.tr[id]=S.tr[id]||[0,0,0,0,0];p.tr[id].forEach((n,r)=>S.tr[id][r]+=n)}}
@@ -2386,5 +2391,21 @@ function majBandeau(){if(!EN_LIGNE)return;let e=$("#bd2");if(!e){e=document.crea
  const n=maintenant(),L=[];rallyes().forEach(([,r])=>{if(!r.res&&n<r.dep&&!r.parts?.[moi()])L.push(`<div onclick="aller('al_guerre')">📣 Rallye de ${propre(r.n)} sur ${texteSur(r.nom)} · ${hms((r.dep-n)/1000)} ›</div>`)});
  if(["melee","prep","def"].includes(MONDE.trone?.ph))L.push(`<div onclick="aller('trone')">⚔️ Bataille de Kael-Vorn en cours ›</div>`);
  const h=view=="al_guerre"||view=="trone"?"":L.join("");if(e._h!=h)e.innerHTML=e._h=h;e.style.display=h?"block":"none";if(h)document.documentElement.style.setProperty("--al",e.offsetHeight+"px");else if($("#alerte")?.style.display!="block")document.documentElement.style.setProperty("--al","0px")}
+
+/* ===== CONFORT ET DROITS DES JOUEURS ===== */
+/* 1. Les fenêtres ne remontent plus toutes seules */
+const titreMd=()=>$("#md h3, #md .big2")?.textContent||"";
+let defil={t:"",y:0};
+$("#md").addEventListener("scroll",e=>{defil={t:titreMd(),y:e.target.scrollTop}},true);
+new MutationObserver(()=>{const d=$("#md").firstElementChild;if(d&&defil.y&&titreMd()==defil.t&&Math.abs(d.scrollTop-defil.y)>1)d.scrollTop=defil.y}).observe($("#md"),{childList:true,subtree:true});
+const fermerDefil=closeM;closeM=function(){defil={t:"",y:0};fermerDefil()};
+/* les fenêtres d’envoi de troupes ne sont plus redessinées par le chrono du jeu */
+const rendreSansFenetre=render;render=function(){const f=mdFn,compo=f&&(f===vueM||f===vueCompo);if(compo)mdFn=null;try{rendreSansFenetre()}finally{if(compo&&mdFn===null)mdFn=f}masquerTests()};
+/* 2. Boutons de test : réservés à l’admin */
+function masquerTests(){if(testOK())return;for(const b of document.querySelectorAll("#v button, #md button"))if(/^\s*(🧪\s*)?Test\s*:/.test(b.textContent))b.remove()}
+new MutationObserver(masquerTests).observe(document.body,{childList:true,subtree:true});
+/* 3. Choix de la civilisation (avant, il se faisait dans la page Test) */
+function choisirCiv(c){S.civ=c;closeM();calcRS();save();publier();render();toast("Bienvenue à "+CIV[c][0]+" !")}
+const jeuSansChoix=rejoindreCarte;rejoindreCarte=function(){jeuSansChoix();if(!S.civ)setTimeout(()=>sheetBox(`<h3>Choisis ta civilisation</h3><p class="mu">Ce choix est définitif. Une alliance ne réunit que des joueurs de la même civilisation : mettez-vous d’accord entre amis.</p>`+Object.keys(CIV).map(k=>`<button onclick="choisirCiv('${k}')" style="width:100%;margin:4px 0">${CIV[k][0]} — ${CIV[k][1]}</button>`).join("")),300)};
 
 </script></body></html>
