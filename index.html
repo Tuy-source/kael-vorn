@@ -1941,6 +1941,12 @@ const BOUCLIER_JOURS=7,BOUCLIER_CHATEAU=6,DELAI_EGIDE=5*60e3,EGIDE_MAX=7*864e5;
 const EGIDES=[[8,200],[24,500],[72,1200]]; // [heures, prix en Or]
 const PILLABLE=["bois","pierre","nourriture","fer"];
 let PEND={};
+/* --- statistiques et commandants des rapports (données reçues d’un autre joueur : toujours nettoyées) --- */
+const NOMS_STATS=[["ATK","atk"],["DEF","def"],["PV","pv"],["Infanterie","inf"],["Archers","arc"],["Cavalerie","cav"],["Machines","mac"]];
+const mesStats=()=>NOMS_STATS.map(([n,k])=>[n,Math.round(bon(k)*100)]);
+const texteSur=t=>String(t||"").replace(/[<>&"'`]/g,"").slice(0,80);
+const statsRecues=l=>NOMS_STATS.concat([["Commandants"]]).map(([n])=>{const x=Object.values(l||{}).find(e=>e?.[0]==n);return x?[n,+x[1]||0]:null}).filter(Boolean);
+const cmdRecus=l=>Object.values(l||{}).slice(0,3).map(h=>({n:texteSur(h.n),d:texteSur(h.d),b:+h.b||0}));
 /* --- boucliers --- */
 function bouclier(){if(!S)return 0;if(S.born&&castle()>=BOUCLIER_CHATEAU)S.depFini=1;
  const dep=S.born&&!S.depFini?S.born+BOUCLIER_JOURS*864e5:0,t=Math.max(dep,S.egide||0);return t>maintenant()?t:0}
@@ -1954,14 +1960,14 @@ function acheterEgide(h,prix){const n=maintenant(),att=(S.lastAtk||0)+DELAI_EGID
 FORCE.pvp=f=>f;
 const cibleSansJoueurs=cible;cible=function(key){if(key==null||key[0]!="j")return cibleSansJoueurs(key);
  const u=key.slice(1),a=AUTRES[u]||(S.jc||{})[u]||{x:HOME.x,y:HOME.y,n:"Joueur",f:0};return{key,uid:u,x:a.x,y:a.y,l:a.f,k:"pvp",c:1,n:a.n}};
-function instantane(){const mt={};for(const t in STB)mt[t]=multType(t);const r={};PILLABLE.forEach(k=>r[k]=Math.floor(S.r[k]));return JSON.stringify({tr:S.tr||{},mt,f:maForm(),r})}
+function instantane(){const mt={};for(const t in STB)mt[t]=multType(t);const r={};PILLABLE.forEach(k=>r[k]=Math.floor(S.r[k]));return JSON.stringify({st:mesStats(),tr:S.tr||{},mt,f:maForm(),r})}
 /* ce qu’il reste chez le défenseur, en comptant les attaques qu’il n’a pas encore « encaissées » */
 function defense(u){let d={};try{d=JSON.parse(AUTRES[u].d)}catch(e){}
  const tr={},r={},mt={};for(const t in STB){tr[t]=[0,1,2,3,4].map(i=>Math.max(0,Math.floor(+d.tr?.[t]?.[i]||0)));mt[t]=+d.mt?.[t]||1}
  PILLABLE.forEach(k=>r[k]=Math.max(0,+d.r?.[k]||0));
  for(const x of Object.values(PEND[u]||{})){for(const t in STB)tr[t]=tr[t].map((n,i)=>Math.max(0,n-(+x.p?.[t]?.[i]||0)));PILLABLE.forEach(k=>r[k]=Math.max(0,r[k]-(+x.b?.[k]||0)))}
  const g=GRILLES[d.f?.g]?d.f.g:"Classique",s=Array.from({length:9},(_,i)=>STB[d.f?.s?.[i]]?d.f.s[i]:null);
- return{tr,r,mt,f:{g,s}}}
+ return{tr,r,mt,st:statsRecues(d.st),f:{g,s}}}
 function ficheJoueur(u){modal(()=>{const a=AUTRES[u];if(!a)return closeM();const sh=a.sh>maintenant(),loin=wdist(cible("j"+u))<0,x=$("#md");
  x.innerHTML=`<div><h3>🏰 ${a.n}</h3><p>Château ${a.l} · puissance ${fmt(a.f)} · ${enLigneJ(a)?"🟢 en ligne":"absent"}</p>`+(sh?`<p>🛡️ Protégé encore ${reste(a.sh)}</p>`:"")+(loin?`<p class="mu">Inaccessible : il faut d’abord prendre une forteresse.</p>`:"")+
  `<div class="row"><button ${sh||loin?"disabled":""} onclick="attaquerJoueur('${u.replace(/[^\w-]/g,"")}')">⚔️ Attaquer</button><button class="s" onclick="closeM()">Fermer</button></div></div>`;x.style.display="flex"})}
@@ -1973,18 +1979,18 @@ const partirSansBouclier=partir;partir=function(){const joueur=CP&&CP.key[0]=="j
 /* --- le combat, calculé par l’appareil de l’attaquant à l’arrivée (S.tr = les troupes de la marche) --- */
 function lignesP(u,morts){const o={};for(const x of u){const k=x.t+x.r,l=o[k]||(o[k]={t:TR[x.t][0],r:x.r+1,n:0,p:0,type:x.t,i:x.r});l.n+=x.n0;l.p+=x.n0-x.n}
  let place=Math.max(0,hCap()-wdTot());return Object.values(o).map(l=>{const m0=Math.round(l.p*morts),b=Math.min(l.p-m0,Math.floor(place));place-=b;return{...l,b,m:l.p-b}})}
-const camp=(nom,l,p)=>({nom,troupes:l.map(({t,r,n,b,m})=>({t,r,n,b,m})),cmd:[],stats:[],puiss:p,force:p});
+const camp=(nom,l,p,stats=[],cmd=[],force=p)=>({nom,troupes:l.map(({t,r,n,b,m})=>({t,r,n,b,m})),cmd,stats,puiss:p,force});
 function rapportPvp(titre,gagne,c,moi,eux,notes){mail("combat",titre,notes);S.mail[0].rep={c:null,lieu:titre,x:c.x,y:c.y,gagne,moi,eux,notes}}
 function combatPvp(m,c){const a=AUTRES[c.uid];
  if(!a||Math.hypot(a.x-c.x,a.y-c.y)>1)return mail("combat","Attaque annulée — "+c.n,["La ville n’est plus là."]);
  if(a.sh>maintenant())return mail("combat","Attaque annulée — "+a.n,["Sa ville est protégée."]);
- const d=defense(c.uid),A=armee(S.tr,CURF||maForm(),multType),D=armee(d.tr,d.f,t=>d.mt[t]),p0=puissDe(S.tr),p1=puissDe(d.tr),r=combat(A,D,"plaine");
+ const d=defense(c.uid),av=cloner(S.tr),w0=cloner(S.wd),f0=power(),A=armee(S.tr,CURF||maForm(),t=>multType(t)*(1+HB)),D=armee(d.tr,d.f,t=>d.mt[t]),p0=puissDe(S.tr),p1=puissDe(d.tr),r=combat(A,D,"plaine");
  const moi=lignesP(A,MORTS_ATTAQUANT),pd={},eux=lignesP(D,0).map(l=>{(pd[l.type]=pd[l.type]||[0,0,0,0,0])[l.i]=l.p;return{...l,b:l.p,m:0}});
  S.wd=S.wd||{};for(const l of moi){S.tr[l.type][l.i]-=l.p;(S.wd[l.type]=S.wd[l.type]||[0,0,0,0,0])[l.i]+=l.b}
- const b={};if(r.win){let porte=0;for(const t in S.tr)S.tr[t].forEach((n,i)=>porte+=n*LOAD[i]);const veut=PILLABLE.reduce((s,k)=>s+d.r[k]*PILLAGE,0),q=veut?Math.min(1,porte/veut):0;PILLABLE.forEach(k=>b[k]=Math.floor(d.r[k]*PILLAGE*q));m.butin=b}
+ const mien={...monCamp(av,w0,f0),nom:"Toi"};const b={};if(r.win){let porte=0;for(const t in S.tr)S.tr[t].forEach((n,i)=>porte+=n*LOAD[i]);const veut=PILLABLE.reduce((s,k)=>s+d.r[k]*PILLAGE,0),q=veut?Math.min(1,porte/veut):0;PILLABLE.forEach(k=>b[k]=Math.floor(d.r[k]*PILLAGE*q));m.butin=b}
  const butinTxt=PILLABLE.filter(k=>b[k]).map(k=>RI[k]+" "+fmt(b[k])).join(" · ")||"rien";
- rapportPvp((r.win?"Victoire":"Défaite")+" — attaque de "+a.n,r.win,c,camp("Toi",moi,p0),camp(a.n,eux,p1),["Butin : "+butinTxt,r.tours+" tours · ton facteur tactique ×"+r.fa+" · adverse ×"+r.fd]);
- const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6),envoi={de:compte.uid,n:compte.pseudo,w:r.win?1:0,p:pd,b,att:camp(compte.pseudo,moi,p0),fa:r.fa,fd:r.fd,tours:r.tours};
+ rapportPvp((r.win?"Victoire":"Défaite")+" — attaque de "+a.n,r.win,c,mien,camp(a.n,eux,p1,d.st),["Butin : "+butinTxt,r.tours+" tours · ton facteur tactique ×"+r.fa+" · adverse ×"+r.fd]);
+ const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6),envoi={de:compte.uid,n:compte.pseudo,w:r.win?1:0,p:pd,b,att:mien,fa:r.fa,fd:r.fd,tours:r.tours};
  (PEND[c.uid]=PEND[c.uid]||{})[id]=envoi;fbdb.ref("inbox/"+c.uid+"/"+id).set(envoi).catch(()=>toast("⚠️ Attaque non transmise : règles Firebase à jour ?"))}
 const resSansPvp=resolveMarch;resolveMarch=function(m){const c=cible(m.cible||"t"+m.tile);if(c?.k!="pvp")return resSansPvp(m);combatPvp(m,c)};
 const etapeSansButin=etape;etape=function(m){if(m.phase=="retour"&&m.butin){grant(m.butin);m.butin=null}etapeSansButin(m)};
@@ -1995,8 +2001,8 @@ function encaisser(){if(!compte||coupe)return;const recues=PEND[compte.uid];if(!
    const u=[];for(const t in STB)(S.tr?.[t]||[]).forEach((n,i)=>{const p=Math.min(n,Math.max(0,Math.floor(+x.p?.[t]?.[i]||0)));if(n)u.push({t,r:i,n:n-p,n0:n})});
    const p0=puissDe(S.tr||{}),moi=lignesP(u,0);S.wd=S.wd||{};for(const l of moi){S.tr[l.type][l.i]-=l.p;(S.wd[l.type]=S.wd[l.type]||[0,0,0,0,0])[l.i]+=l.b}
    const pris=PILLABLE.map(k=>{const q=Math.min(Math.floor(S.r[k]),Math.max(0,+x.b?.[k]||0));S.r[k]-=q;return q?RI[k]+" "+fmt(q):""}).filter(Boolean).join(" · ")||"rien";
-   const eux=camp(propre(x.n),(x.att?.troupes||[]).map(l=>({t:Object.values(TR).map(v=>v[0]).includes(l.t)?l.t:"Troupes",r:+l.r,n:+l.n,b:+l.b,m:+l.m})),+x.att?.puiss||0),gagne=!+x.w;
-   rapportPvp((gagne?"Défense réussie":"Ville pillée")+" — attaque de "+propre(x.n),gagne,HOME,camp("Toi",moi,p0),eux,["Ressources perdues : "+pris,(+x.tours||0)+" tours · ton facteur tactique ×"+(+x.fd||1)+" · adverse ×"+(+x.fa||1)]);
+   const eux=camp(propre(x.n),(x.att?.troupes||[]).map(l=>({t:Object.values(TR).map(v=>v[0]).includes(l.t)?l.t:"Troupes",r:+l.r,n:+l.n,b:+l.b,m:+l.m})),+x.att?.puiss||0,statsRecues(x.att?.stats),cmdRecus(x.att?.cmd),+x.att?.force||0),gagne=!+x.w;
+   rapportPvp((gagne?"Défense réussie":"Ville pillée")+" — attaque de "+propre(x.n),gagne,HOME,camp("Toi",moi,p0,mesStats()),eux,["Ressources perdues : "+pris,(+x.tours||0)+" tours · ton facteur tactique ×"+(+x.fd||1)+" · adverse ×"+(+x.fa||1)]);
    signal((gagne?"🛡️ ":"🔥 ")+propre(x.n)+" a attaqué ta ville")}
   fbdb.ref("inbox/"+compte.uid+"/"+id).set(null).catch(()=>{})}
  if(neuf){sauverEnLigne();publier();render()}}
