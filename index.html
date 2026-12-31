@@ -1404,7 +1404,7 @@ const nbM=()=>A().m.length+1,cntR=r=>A().m.filter(m=>m.r==r).length+(A().rang==r
 const peut=r=>A().rang>=r;
 const refus=r=>toast("Réservé au rang "+RANG[r]+" ou plus.");
 const PUIS_A=()=>puiss()+A().m.reduce((s,m)=>s+m.p,0);
-const alMsg=(q,t)=>{const a=A();if(!a)return;a.chat.push({q,t,h:Date.now()});if(a.chat.length>60)a.chat.shift()};
+const alMsg=(q,t)=>{const a=A();if(!a)return;a.chat.push({q,t,h:Date.now()});if(a.chat.length>60)a.chat.shift();if(typeof alMsgEnLigne=='function')alMsgEnLigne(q,t)};
 function alXP(n){const a=A();if(!a||a.lv>=20)return;a.xp+=n;let up=0;while(a.lv<20&&a.xp>=AXP[a.lv-1]){a.xp-=AXP[a.lv-1];a.lv++;up=1}if(up){calcRS();mail("sys","Alliance niveau "+a.lv,["Les bonus collectifs ont augmenté."]);toast("Alliance niveau "+a.lv+" !")}}
 /* bonus collectifs + recherches → stats du joueur */
 const calcAl=calcRS;calcRS=function(){calcAl();const a=S.al;if(!a||!a.m)return;const o=S.rs,add=(k,v)=>o[k]=(o[k]||0)+v/100;
@@ -1435,7 +1435,7 @@ function champion(i){const a=A();if(!peut(3))return refus(3);const m=i<0?a:a.m[i
 function expulser(i){const a=A(),m=a.m[i];if(!peut(2))return refus(2);if(a.rang<=m.r)return toast("Ton rang ne le permet pas.");if(MSL!="x"+i){MSL="x"+i;return render()}a.m.splice(i,1);MSL=null;alMsg("Alliance",m.n+" a été expulsé");save();render()}
 function transferer(i){const a=A(),m=a.m[i];if(a.rang!=4)return refus(4);if(MSL!="t"+i){MSL="t"+i;return render()}if(cntR(3)>=RMAX[3])return toast("Plus de place de Général pour toi.");m.r=4;a.rang=3;MSL=null;alMsg("Alliance",m.n+" est le nouveau Chef");save();render()}
 function candidat(i,ok){const a=A();if(!peut(2))return refus(2);const c=a.cand.splice(i,1)[0];if(ok){if(nbM()>=MMAX)return toast("Alliance pleine (100).");a.m.push(c);alMsg(c.n,"Salut tout le monde !");if(a.ann)a.ev&&(a.ev.rec=(a.ev.rec||0)+1)}save();render()}
-function publier(){const a=A();if(!peut(3))return refus(3);const v=id=>($("#"+id)?.value||"").replace(/[<>"]/g,"");a.ann={min:+v("an_min")||0,style:v("an_style"),lang:v("an_lang").slice(0,30),txt:v("an_txt").slice(0,200),fin:Date.now()+7*864e5};document.activeElement?.blur();toast("Annonce publiée pour 7 jours");save();render()}
+function publierAnnonce(){const a=A();if(!peut(3))return refus(3);const v=id=>($("#"+id)?.value||"").replace(/[<>"]/g,"");a.ann={min:+v("an_min")||0,style:v("an_style"),lang:v("an_lang").slice(0,30),txt:v("an_txt").slice(0,200),fin:Date.now()+7*864e5};document.activeElement?.blur();toast("Annonce publiée pour 7 jours");save();render()}
 function dissoudre(){if(A().rang!=4)return refus(4);if(MSL!="dis"){MSL="dis";return render()}S.al=null;S.ral=null;MSL=null;calcRS();save();view="alli";render()}
 /* ---- guerre : raison obligatoire ---- */
 const CASUS=["Territoire violé","Tribut ou embargo ignoré","Pillage","Contestation","Revanche","Événement"];
@@ -1534,7 +1534,7 @@ V.al_chat=page(a=>{const m=x=>`<div class="cm ${x.q=="Moi"?"moi":""}"><small cla
  return (p.length?`<div class="box"><div class="ql">📌 ÉPINGLÉS</div>${p.map(m).join("")}</div>`:"")+a.chat.slice(-30).map(m).join("")+`<div class="row"><input id="ch_t" class="inp" placeholder="Ton message" maxlength="200" onkeydown="if(event.key=='Enter')envoyer()">${bt("envoyer()","Envoyer")}</div><p class="mu">Les réponses des autres sont simulées tant que le jeu n’est pas multijoueur.</p>`});
 V.al_bonus=page(a=>{territoires();const L=a.lv,n=k=>Object.keys(S.held||{}).filter(i=>LIEUX[i].k==k).length;
  return `<div class="box"><div class="ql">BONUS COLLECTIFS · NIVEAU ${L}</div>`+BC.map(([nom,u,v],i)=>li(nom+(i==6?"<br><small class='mu'>champions seulement</small>":i==4?"<br><small class='mu'>compté quand le combat de siège existera</small>":""),L<u?"niv. "+u:"+"+Math.round(bcVal(i,L))+" %")).join("")+`</div><div class="box"><div class="ql">TERRITOIRE</div>${li("Cases",fmt(CASES=PROP.reduce((s,o)=>s+(o=="moi"),0)))}${li("Villes",n("ville"))}${li("Capitales",n("cap"))}${li("Forteresses",n("fort"))}${li("Palais",n("palais")+" / 4")}${li("XP d’alliance par heure",fmt(xpTerr()))}<p class="mu">Couleurs sur la carte : vert nous, bleu alliés, violet pacte, blanc neutres, orange hostiles, rouge guerre.</p></div>`+bt("ZM=3;MC={...HOME};view='map';render();dessiner()","Voir le territoire sur la carte","o")});
-V.al_gestion=page(a=>{const n=a.ann&&a.ann.fin>Date.now()?a.ann:{};return `<div class="box"><div class="ql">ANNONCE DE RECRUTEMENT ${n.fin?"(active)":""}</div><p class="mu">Puissance minimale</p><input id="an_min" class="inp" type="number" value="${n.min||0}"><p class="mu">Style de jeu</p><select id="an_style" class="inp">${["Décontracté","Compétitif","Guerre uniquement"].map(s=>`<option ${n.style==s?"selected":""}>${s}</option>`).join("")}</select><p class="mu">Langue(s)</p><input id="an_lang" class="inp" value="${n.lang||"Français"}"><p class="mu">Message (200 caractères)</p><input id="an_txt" class="inp" maxlength="200" value="${n.txt||""}"><div class="acts">${bt("publier()","Publier 7 jours","",!peut(3))}</div></div>${a.rang==4?bt("dissoudre()",MSL=="dis"?"Confirmer la dissolution ?":"Dissoudre l’alliance","s"):""}`});
+V.al_gestion=page(a=>{const n=a.ann&&a.ann.fin>Date.now()?a.ann:{};return `<div class="box"><div class="ql">ANNONCE DE RECRUTEMENT ${n.fin?"(active)":""}</div><p class="mu">Puissance minimale</p><input id="an_min" class="inp" type="number" value="${n.min||0}"><p class="mu">Style de jeu</p><select id="an_style" class="inp">${["Décontracté","Compétitif","Guerre uniquement"].map(s=>`<option ${n.style==s?"selected":""}>${s}</option>`).join("")}</select><p class="mu">Langue(s)</p><input id="an_lang" class="inp" value="${n.lang||"Français"}"><p class="mu">Message (200 caractères)</p><input id="an_txt" class="inp" maxlength="200" value="${n.txt||""}"><div class="acts">${bt("publierAnnonce()","Publier 7 jours","",!peut(3))}</div></div>${a.rang==4?bt("dissoudre()",MSL=="dis"?"Confirmer la dissolution ?":"Dissoudre l’alliance","s"):""}`});
 setInterval(()=>document.querySelectorAll("[data-arq]").forEach(e=>S.al?.rq&&(e.textContent=hms(S.al.rq.left))),1000);
 
 /* ===== NAVIGATION : barre du haut (retour, titre, quêtes, messages) + 6 onglets en bas ===== */
@@ -1947,6 +1947,9 @@ const mesStats=()=>NOMS_STATS.map(([n,k])=>[n,Math.round(bon(k)*100)]);
 const texteSur=t=>String(t||"").replace(/[<>&"'`]/g,"").slice(0,80);
 const statsRecues=l=>NOMS_STATS.concat([["Commandants"]]).map(([n])=>{const x=Object.values(l||{}).find(e=>e?.[0]==n);return x?[n,+x[1]||0]:null}).filter(Boolean);
 const cmdRecus=l=>Object.values(l||{}).slice(0,3).map(h=>({n:texteSur(h.n),d:texteSur(h.d),b:+h.b||0}));
+/* défense : les 3 meilleurs héros libres commandent la ville */
+const mesDefenseurs=()=>Object.keys(HR_()).filter(i=>!occupes().includes(i)).sort((a,b)=>bonusH(b)-bonusH(a)).slice(0,3).map(i=>({n:HD[i][0],d:`${RAR[HD[i][1]][0]} · niv. ${HR_()[i].l} · ${(S.hs||{})[i]||0}★`,b:Math.round(bonusH(i)*100)}));
+const bonusCmd=l=>Math.min(1,l.reduce((a,h)=>a+Math.max(0,h.b),0)/100);
 /* --- boucliers --- */
 function bouclier(){if(!S)return 0;if(S.born&&castle()>=BOUCLIER_CHATEAU)S.depFini=1;
  const dep=S.born&&!S.depFini?S.born+BOUCLIER_JOURS*864e5:0,t=Math.max(dep,S.egide||0);return t>maintenant()?t:0}
@@ -1960,14 +1963,15 @@ function acheterEgide(h,prix){const n=maintenant(),att=(S.lastAtk||0)+DELAI_EGID
 FORCE.pvp=f=>f;
 const cibleSansJoueurs=cible;cible=function(key){if(key==null||key[0]!="j")return cibleSansJoueurs(key);
  const u=key.slice(1),a=AUTRES[u]||(S.jc||{})[u]||{x:HOME.x,y:HOME.y,n:"Joueur",f:0};return{key,uid:u,x:a.x,y:a.y,l:a.f,k:"pvp",c:1,n:a.n}};
-function instantane(){const mt={};for(const t in STB)mt[t]=multType(t);const r={};PILLABLE.forEach(k=>r[k]=Math.floor(S.r[k]));return JSON.stringify({st:mesStats(),tr:S.tr||{},mt,f:maForm(),r})}
+function instantane(){const mt={};for(const t in STB)mt[t]=multType(t);const r={};PILLABLE.forEach(k=>r[k]=Math.floor(S.r[k]));return JSON.stringify({cmd:mesDefenseurs(),st:mesStats(),tr:S.tr||{},mt,f:maForm(),r})}
 /* ce qu’il reste chez le défenseur, en comptant les attaques qu’il n’a pas encore « encaissées » */
 function defense(u){let d={};try{d=JSON.parse(AUTRES[u].d)}catch(e){}
  const tr={},r={},mt={};for(const t in STB){tr[t]=[0,1,2,3,4].map(i=>Math.max(0,Math.floor(+d.tr?.[t]?.[i]||0)));mt[t]=+d.mt?.[t]||1}
  PILLABLE.forEach(k=>r[k]=Math.max(0,+d.r?.[k]||0));
  for(const x of Object.values(PEND[u]||{})){for(const t in STB)tr[t]=tr[t].map((n,i)=>Math.max(0,n-(+x.p?.[t]?.[i]||0)));PILLABLE.forEach(k=>r[k]=Math.max(0,r[k]-(+x.b?.[k]||0)))}
  const g=GRILLES[d.f?.g]?d.f.g:"Classique",s=Array.from({length:9},(_,i)=>STB[d.f?.s?.[i]]?d.f.s[i]:null);
- return{tr,r,mt,st:statsRecues(d.st),f:{g,s}}}
+ const cmd=cmdRecus(d.cmd),hb=bonusCmd(cmd);
+ return{tr,r,mt,cmd,hb,st:statsRecues(d.st).filter(x=>x[0]!="Commandants").concat([["Commandants",Math.round(hb*100)]]),f:{g,s}}}
 function ficheJoueur(u){modal(()=>{const a=AUTRES[u];if(!a)return closeM();const sh=a.sh>maintenant(),loin=wdist(cible("j"+u))<0,x=$("#md");
  x.innerHTML=`<div><h3>🏰 ${a.n}</h3><p>Château ${a.l} · puissance ${fmt(a.f)} · ${enLigneJ(a)?"🟢 en ligne":"absent"}</p>`+(sh?`<p>🛡️ Protégé encore ${reste(a.sh)}</p>`:"")+(loin?`<p class="mu">Inaccessible : il faut d’abord prendre une forteresse.</p>`:"")+
  `<div class="row"><button ${sh||loin?"disabled":""} onclick="attaquerJoueur('${u.replace(/[^\w-]/g,"")}')">⚔️ Attaquer</button><button class="s" onclick="closeM()">Fermer</button></div></div>`;x.style.display="flex"})}
@@ -1984,13 +1988,13 @@ function rapportPvp(titre,gagne,c,moi,eux,notes){mail("combat",titre,notes);S.ma
 function combatPvp(m,c){const a=AUTRES[c.uid];
  if(!a||Math.hypot(a.x-c.x,a.y-c.y)>1)return mail("combat","Attaque annulée — "+c.n,["La ville n’est plus là."]);
  if(a.sh>maintenant())return mail("combat","Attaque annulée — "+a.n,["Sa ville est protégée."]);
- const d=defense(c.uid),av=cloner(S.tr),w0=cloner(S.wd),f0=power(),A=armee(S.tr,CURF||maForm(),t=>multType(t)*(1+HB)),D=armee(d.tr,d.f,t=>d.mt[t]),p0=puissDe(S.tr),p1=puissDe(d.tr),r=combat(A,D,"plaine");
+ const d=defense(c.uid),av=cloner(S.tr),w0=cloner(S.wd),f0=power(),A=armee(S.tr,CURF||maForm(),t=>multType(t)*(1+HB)),D=armee(d.tr,d.f,t=>d.mt[t]*(1+d.hb)),p0=puissDe(S.tr),p1=puissDe(d.tr),r=combat(A,D,"plaine");
  const moi=lignesP(A,MORTS_ATTAQUANT),pd={},eux=lignesP(D,0).map(l=>{(pd[l.type]=pd[l.type]||[0,0,0,0,0])[l.i]=l.p;return{...l,b:l.p,m:0}});
  S.wd=S.wd||{};for(const l of moi){S.tr[l.type][l.i]-=l.p;(S.wd[l.type]=S.wd[l.type]||[0,0,0,0,0])[l.i]+=l.b}
  const mien={...monCamp(av,w0,f0),nom:"Toi"};const b={};if(r.win){let porte=0;for(const t in S.tr)S.tr[t].forEach((n,i)=>porte+=n*LOAD[i]);const veut=PILLABLE.reduce((s,k)=>s+d.r[k]*PILLAGE,0),q=veut?Math.min(1,porte/veut):0;PILLABLE.forEach(k=>b[k]=Math.floor(d.r[k]*PILLAGE*q));m.butin=b}
  const butinTxt=PILLABLE.filter(k=>b[k]).map(k=>RI[k]+" "+fmt(b[k])).join(" · ")||"rien";
- rapportPvp((r.win?"Victoire":"Défaite")+" — attaque de "+a.n,r.win,c,mien,camp(a.n,eux,p1,d.st),["Butin : "+butinTxt,r.tours+" tours · ton facteur tactique ×"+r.fa+" · adverse ×"+r.fd]);
- const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6),envoi={de:compte.uid,n:compte.pseudo,w:r.win?1:0,p:pd,b,att:mien,fa:r.fa,fd:r.fd,tours:r.tours};
+ rapportPvp((r.win?"Victoire":"Défaite")+" — attaque de "+a.n,r.win,c,mien,camp(a.n,eux,p1,d.st,d.cmd,Math.round(a.f*(1+d.hb))),["Butin : "+butinTxt,r.tours+" tours · ton facteur tactique ×"+r.fa+" · adverse ×"+r.fd]);
+ const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6),envoi={de:compte.uid,n:compte.pseudo,w:r.win?1:0,p:pd,b,att:mien,fa:r.fa,fd:r.fd,tours:r.tours,dc:d.cmd};
  (PEND[c.uid]=PEND[c.uid]||{})[id]=envoi;fbdb.ref("inbox/"+c.uid+"/"+id).set(envoi).catch(()=>toast("⚠️ Attaque non transmise : règles Firebase à jour ?"))}
 const resSansPvp=resolveMarch;resolveMarch=function(m){const c=cible(m.cible||"t"+m.tile);if(c?.k!="pvp")return resSansPvp(m);combatPvp(m,c)};
 const etapeSansButin=etape;etape=function(m){if(m.phase=="retour"&&m.butin){grant(m.butin);m.butin=null}etapeSansButin(m)};
@@ -1999,10 +2003,10 @@ function encaisser(){if(!compte||coupe)return;const recues=PEND[compte.uid];if(!
  for(const[id,x]of Object.entries(recues)){
   if(!S.recu.includes(id)){neuf++;S.recu.push(id);S.recu=S.recu.slice(-100);
    const u=[];for(const t in STB)(S.tr?.[t]||[]).forEach((n,i)=>{const p=Math.min(n,Math.max(0,Math.floor(+x.p?.[t]?.[i]||0)));if(n)u.push({t,r:i,n:n-p,n0:n})});
-   const p0=puissDe(S.tr||{}),moi=lignesP(u,0);S.wd=S.wd||{};for(const l of moi){S.tr[l.type][l.i]-=l.p;(S.wd[l.type]=S.wd[l.type]||[0,0,0,0,0])[l.i]+=l.b}
+   const p0=puissDe(S.tr||{}),dc=cmdRecus(x.dc),hb=bonusCmd(dc),f0=Math.round(power()*(1+hb)),moi=lignesP(u,0);S.wd=S.wd||{};for(const l of moi){S.tr[l.type][l.i]-=l.p;(S.wd[l.type]=S.wd[l.type]||[0,0,0,0,0])[l.i]+=l.b}
    const pris=PILLABLE.map(k=>{const q=Math.min(Math.floor(S.r[k]),Math.max(0,+x.b?.[k]||0));S.r[k]-=q;return q?RI[k]+" "+fmt(q):""}).filter(Boolean).join(" · ")||"rien";
    const eux=camp(propre(x.n),(x.att?.troupes||[]).map(l=>({t:Object.values(TR).map(v=>v[0]).includes(l.t)?l.t:"Troupes",r:+l.r,n:+l.n,b:+l.b,m:+l.m})),+x.att?.puiss||0,statsRecues(x.att?.stats),cmdRecus(x.att?.cmd),+x.att?.force||0),gagne=!+x.w;
-   rapportPvp((gagne?"Défense réussie":"Ville pillée")+" — attaque de "+propre(x.n),gagne,HOME,camp("Toi",moi,p0,mesStats()),eux,["Ressources perdues : "+pris,(+x.tours||0)+" tours · ton facteur tactique ×"+(+x.fd||1)+" · adverse ×"+(+x.fa||1)]);
+   rapportPvp((gagne?"Défense réussie":"Ville pillée")+" — attaque de "+propre(x.n),gagne,HOME,camp("Toi",moi,p0,mesStats().concat([["Commandants",Math.round(hb*100)]]),dc,f0),eux,["Ressources perdues : "+pris,(+x.tours||0)+" tours · ton facteur tactique ×"+(+x.fd||1)+" · adverse ×"+(+x.fa||1)]);
    signal((gagne?"🛡️ ":"🔥 ")+propre(x.n)+" a attaqué ta ville")}
   fbdb.ref("inbox/"+compte.uid+"/"+id).set(null).catch(()=>{})}
  if(neuf){sauverEnLigne();publier();render()}}
@@ -2011,5 +2015,36 @@ function alerteAttaque(){for(const a of Object.values(AUTRES))for(const m of a.m
 /* --- menu : protection --- */
 const menuSansEgide=V.plus;V.plus=function(){if(!compte)return menuSansEgide();const b=bouclier();
  return menuSansEgide()+`<div class="ql">MA PROTECTION</div><div class="cd"><p>${b?"🛡️ Protégé encore "+reste(b):"⚠️ Ta ville peut être attaquée."}</p>`+EGIDES.map(([h,p])=>`<button class="s" onclick="acheterEgide(${h},${p})">Égide ${h<24?h+" h":h/24+" j"} · 🪙 ${p}</button> `).join("")+`</div>`};
+
+/* ===== VRAIES ALLIANCES : membres et discussion partagés (coffre et recherches restent personnels pour l’instant) ===== */
+let ALS={},ALREF=null;
+const nomSur=t=>String(t||"").replace(/[<>&"'`]/g,"").slice(0,24),msgSur=t=>String(t||"").replace(/[<>&]/g,"").slice(0,200);
+const alErr=()=>toast("⚠️ Alliance non enregistrée : règles Firebase à jour ?");
+const moiMembre=()=>({n:compte.pseudo,p:Math.round(power()),vu:maintenant()});
+function alOublier(){if(ALREF){ALREF.off();ALREF=null}}
+function alSuivre(){const id=S.al?.en;if(!id||!compte||ALREF)return;ALREF=fbdb.ref("alliances/"+id);
+ ALREF.on("value",s=>{const v=s.val();if(!S.al||S.al.en!=id)return;
+  if(!v||!v.membres?.[compte.uid]){alOublier();S.al=null;S.ral=null;calcRS();save();toast("Ton alliance n’existe plus.");return render()}
+  const a=A();a.reels=Object.entries(v.membres).map(([u,m])=>({u,n:propre(m.n),p:+m.p||0,vu:+m.vu||0,chef:u==v.chef}));
+  let neuf=0;for(const[k,x]of Object.entries(v.chat||{}))if(x.de!=compte.uid&&!a.chat.some(c=>c.id==k)){a.chat.push({id:k,q:propre(x.q),t:msgSur(x.t),h:+x.h||0});neuf++}
+  if(neuf){a.chat.sort((x,y)=>x.h-y.h);a.chat.splice(0,Math.max(0,a.chat.length-60));save()}
+  if(String(view).startsWith("al")&&document.activeElement?.tagName!="INPUT")render()},()=>{ALREF=null;alErr()})}
+function alMettreEnLigne(){if(!compte||!S.al||S.al.en)return;const id="a"+compte.uid;
+ fbdb.ref("alliances/"+id).set({nom:S.al.nom,civ:civ(),chef:compte.uid,membres:{[compte.uid]:moiMembre()}}).then(()=>{S.al.en=id;save();alSuivre();render()}).catch(alErr)}
+function alRejoindre(id){const v=ALS[id];if(!v||S.al)return;if(v.civ!=civ())return toast("Réservé à une autre civilisation.");
+ fbdb.ref("alliances/"+id+"/membres/"+compte.uid).set(moiMembre()).then(()=>{S.al={nom:nomSur(v.nom),civ:civ(),rel:{},en:id};const a=A();a.rang=1;a.chat=[];save();alSuivre();render()}).catch(alErr)}
+function alQuitter(){if(!confirm("Quitter l’alliance ?"))return;const id=S.al.en;alOublier();fbdb.ref("alliances/"+id+"/membres/"+compte.uid).set(null).catch(alErr);S.al=null;S.ral=null;calcRS();save();render()}
+const creerLocale=creerAlliance;creerAlliance=function(){const avant=!!S.al;creerLocale();if(!avant&&S.al)alMettreEnLigne()};
+const dissoudreLocale=dissoudre;dissoudre=function(){const id=S.al?.en,chef=A()?.rang==4;dissoudreLocale();if(id&&chef&&!S.al){alOublier();fbdb.ref("alliances/"+id).set(null).catch(alErr)}};
+var alMsgEnLigne=(q,t)=>{const id=S.al?.en;if(q!="Moi"||!id||!compte)return;const k=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+ fbdb.ref("alliances/"+id+"/chat/"+k).set({de:compte.uid,q:compte.pseudo,t:msgSur(t),h:maintenant()}).catch(alErr)};
+const alliSeule=V.alli;V.alli=function(){if(!compte)return alliSeule();
+ if(!S.al){const l=Object.entries(ALS).map(([id,v])=>`<div class="cd row"><div><b>${nomSur(v.nom)}</b><br><span class="mu">${Object.keys(v.membres||{}).length} joueur(s) · ${nomSur(v.civ)}</span></div><button class="s" ${v.civ==civ()?"":"disabled"} onclick="alRejoindre('${id.replace(/[^\w-]/g,"")}')">Rejoindre</button></div>`).join("");
+  return alliSeule()+`<div class="ql">ALLIANCES DES JOUEURS</div>`+(l||`<p class="mu">Aucune pour l’instant.</p>`)}
+ const a=A();if(!a.en)return`<button onclick="alMettreEnLigne()">🌐 Mettre mon alliance en ligne</button>`+alliSeule();
+ alSuivre();return`<div class="box"><div class="ql">VRAIS JOUEURS</div>`+(a.reels||[]).map(m=>`<div class="br"><span>${maintenant()-m.vu<90000?"🟢 ":""}${m.n}${m.chef?" (Chef)":""}</span><b>${fmt(m.p)}</b></div>`).join("")+`<button class="s" onclick="view='al_chat';render()">💬 Discussion</button>`+(a.rang<4?` <button class="s" onclick="alQuitter()">Quitter</button>`:"")+`</div>`+alliSeule()};
+const carteRejointe=rejoindreCarte;rejoindreCarte=function(){carteRejointe();
+ fbdb.ref("alliances").on("value",s=>{ALS=s.val()||{};if(view=="alli"&&!S.al&&document.activeElement?.tagName!="INPUT")render()});alSuivre();
+ setInterval(()=>{if(S.al?.en){alSuivre();fbdb.ref("alliances/"+S.al.en+"/membres/"+compte.uid).set(moiMembre()).catch(()=>{})}},60000)};
 
 </script></body></html>
