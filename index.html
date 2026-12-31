@@ -96,7 +96,7 @@ body.plein .map{position:fixed;inset:env(safe-area-inset-top,0px) 0 calc(56px + 
 /* ===== MULTIJOUEUR : RÉGLAGES (le seul fichier à modifier) ===== */
 const FIREBASE_CONFIG={apiKey:"AIzaSyCOPPh6FR7vphSg-UZpUyl1nrGRqxL3iRU",authDomain:"kael-vorn.firebaseapp.com",databaseURL:"https://kael-vorn-default-rtdb.europe-west1.firebasedatabase.app",projectId:"kael-vorn",storageBucket:"kael-vorn.firebasestorage.app",messagingSenderId:"600809053217",appId:"1:600809053217:web:bb1b2d0a4b43d9479f5760"}; // null = jeu solo
 const TEST_POUR_TOUS=true;    // false = mode test réservé au compte admin
-const ADMIN_PSEUDO="";        // ton pseudo, ex. "simon"
+const ADMIN_PSEUDO="tuy";     // compte qui voit la page Admin (à changer aussi dans regles-firebase.json)
 
 /* ===== DONNÉES (tout ce qui s’équilibre est ici) ===== */
 // id:[nom, emoji, catégorie, bois base niv.1, temps base (s), déblocage (niv. Château), emplacements, niv. max, ressource produite]
@@ -1013,8 +1013,8 @@ function cible(key){if(key==null)return null;peupler();const i=+key.slice(1);
 const tenu=i=>!!(S.held||{})[i];
 let DC=null,DK="";
 /* distance réelle : contourne les obstacles, forteresses franchissables seulement si on les tient */
-function distances(){peupler();const cle=HOME.x+","+HOME.y+"|"+Object.keys(S.held||{}).join();if(cle==DK)return DC;DK=cle;
- const bloque=new Set();LIEUX.forEach((l,i)=>{if(l.k=="fort"&&!tenu(i))for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)bloque.add((l.y+dy)*CW+l.x+dx)});
+function distances(){peupler();const cle=HOME.x+","+HOME.y+"|"+Object.keys(S.held||{}).join()+(EN_LIGNE&&accesZone());if(cle==DK)return DC;DK=cle;
+ const bloque=new Set();LIEUX.forEach((l,i)=>{if(l.k=="fort"&&!passFort(i))for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)bloque.add((l.y+dy)*CW+l.x+dx)});
  DC=new Int32Array(CW*CH).fill(-1);const q=[HOME.y*CW+HOME.x];DC[q[0]]=0;
  for(let h=0;h<q.length;h++){const k=q[h],x=k%CW,y=k/CW|0;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){const nx=x+dx,ny=y+dy,n=ny*CW+nx;if(nx<0||ny<0||nx>=CW||ny>=CH||DC[n]>=0||bloque.has(n)||!PASSE.includes(T[n])||(dx&&dy&&!(PASSE.includes(T[y*CW+nx])&&PASSE.includes(T[ny*CW+x]))))continue;DC[n]=DC[k]+1;q.push(n)}}
  return DC}
@@ -1070,7 +1070,7 @@ function resolveMarch(m){const c=cible(m.cible||"t"+m.tile);if(!c)return;S.cd=S.
   mail("combat",(win?"Victoire":"Défaite")+" — "+c.n,lignes)}
  toast("Nouveau rapport dans les messages")}
 /* revenus des lieux tenus (par heure) et délais */
-const revenu=()=>Object.keys(S.held||{}).reduce((a,i)=>{const l=LIEUX[i];return a+(l.k=="ville"?500*l.l:l.k=="cap"?1000*l.l:0)},0);
+const revenu=()=>EN_LIGNE?0:Object.keys(S.held||{}).reduce((a,i)=>{const l=LIEUX[i];return a+(l.k=="ville"?500*l.l:l.k=="cap"?1000*l.l:0)},0);
 const avancerAvant=advance;
 advance=function(dt){for(const k in S.cd||{}){S.cd[k]-=dt;if(S.cd[k]<=0)delete S.cd[k]}const v=revenu()*dt/3600;if(v)RESS.slice(0,4).forEach(k=>S.r[k]+=v);avancerAvant(dt)};
 /* ----- écran carte ----- */
@@ -1110,9 +1110,9 @@ const PNJ=[["Lames d’Ignar","valdrak"],["Corbeaux du Nord","valdrak"],["Veille
 const BASE={};
 {const pris={};PNJ.forEach(([n,cv],a)=>{const d=DEPARTS[cv],caps=LIEUX.map((l,i)=>[l,i]).filter(([l,i])=>l.k=="cap"&&l.civ==cv&&!pris[i]).sort(([p],[q])=>Math.hypot(p.x-d.x,p.y-d.y)-Math.hypot(q.x-d.x,q.y-d.y));
  const c=caps[Math.min(1,caps.length-1)];if(!c)return;LIEUX.forEach((l,i)=>{if((l.k=="ville"||l.k=="cap")&&l.civ==cv&&!pris[i]&&Math.hypot(l.x-c[0].x,l.y-c[0].y)<=24){pris[i]=1;BASE[i]=a}})})}
-const proprio=i=>tenu(i)?"moi":(S.perdu||{})[i]?null:BASE[i]??null;
-const relation=a=>(S.al&&S.al.rel[a])||"neutre";
-const couleur=o=>o=="moi"?COUL.moi:COUL[relation(o)];
+let proprio=i=>tenu(i)?"moi":(S.perdu||{})[i]?null:BASE[i]??null;
+let relation=a=>(S.al&&S.al.rel[a])||"neutre";
+let couleur=o=>o=="moi"?COUL.moi:COUL[relation(o)];
 function creerAlliance(){const n=($("#aln").value||"").trim().replace(/[<>]/g,"").slice(0,24);if(!n)return toast("Donne un nom à ton alliance");S.al={nom:n,civ:civ(),rel:{}};save();render()}
 function diplo(a,r){S.al.rel[a]=r;save();toast(PNJ[a][0]+" : "+REL[r]);render()}
 /* --- territoires : chaque case appartient à la ville/capitale la plus proche --- */
@@ -1172,7 +1172,7 @@ const ARM=()=>S.ar||(S.ar=[]),DUREES=[[60,4],[300,8],[600,12],[1800,20]],COMBAT=
 let CP=null,HB=0,TIC=Date.now();
 const puissanceAvant=power;power=function(){return puissanceAvant()*(1+HB)};
 const bonusH=id=>{const d=HD[id],h=HR_()[id];return{c:.03,r:.05,e:.08,l:.12}[d[1]]*(.5+h.l/120)};
-const occupes=()=>ARM().flatMap(m=>m.h);
+const occupes=()=>[...ARM(),...Object.values(S.rp||{}),...Object.values(S.gg||{})].flatMap(m=>m.h||[]);
 const avecTroupes=(tr,hb,fn)=>{const stock=S.tr;S.tr=tr;HB=hb;try{return fn()}finally{S.tr=stock;HB=0}};
 const copie=()=>Object.fromEntries(Object.entries(CP.tr).map(([k,v])=>[k,[...v]]));
 const hbCP=()=>CP.h.reduce((a,i)=>a+bonusH(i),0),nbCP=()=>Object.values(CP.tr).flat().reduce((a,b)=>a+b,0);
@@ -1257,7 +1257,7 @@ territoires=function(){const k=JSON.stringify([S.held,S.al.rel,S.lord]);if(k==TK
  for(let n=0;n<CW*CH;n++){const o=PROP[n];if(o==null)continue;const x=n%CW,y=n/CW|0;g.fillStyle=couleur(o)+"55";g.fillRect(x*4,y*4,4,4);g.fillStyle=couleur(o);for(const[v,a,b,w,h]of[[-1,0,0,1,4],[1,3,0,1,4],[-CW,0,0,4,1],[CW,0,3,4,1]])if(PROP[n+v]!==o)g.fillRect(x*4+a,y*4+b,w,h)}};
 /* --- fenêtres de bataille (jours provisoires) --- */
 const FEN={palais:{j:6,h:20,d:2,n:"Palais : samedi 20 h – 22 h"},trone:{j:3,h:20,d:4,n:"Kael-Vorn : mercredi 20 h – minuit"}};
-const ouvert=k=>{const d=new Date(),f=FEN[k];return(S.ouv||{})[k]>Date.now()||(d.getDay()==f.j&&d.getHours()>=f.h&&d.getHours()<f.h+f.d)};
+const ouvert=k=>{if(EN_LIGNE)return false;const d=new Date(),f=FEN[k];return(S.ouv||{})[k]>Date.now()||(d.getDay()==f.j&&d.getHours()>=f.h&&d.getHours()<f.h+f.d)};
 function ouvrirTest(k){(S.ouv=S.ouv||{})[k]=Date.now()+FEN[k].d*36e5;save();render()}
 const blocageAvant=blocageRallye;blocageRallye=function(c){return c.k=="palais"&&!ouvert("palais")?"Fermé. "+FEN.palais.n+".":blocageAvant(c)};
 /* --- bonus des palais, du Seigneur et de la Cour --- */
@@ -1332,7 +1332,7 @@ const dessinT=dessinerLieux;dessinerLieux=function(g,X,Y,W,H,texte){dessinT(g,X,
 // puissance d’UNE troupe selon son rang R1 → R5 (proposition à valider). Les bonus n’y entrent pas.
 const PPR=[1,2,3,5,8];
 const puissDe=tr=>Object.values(tr||{}).reduce((a,t)=>a+t.reduce((x,n,r)=>x+n*PPR[r],0),0);
-const puissTroupes=()=>puissDe(S.tr)+(S.ar||[]).reduce((a,m)=>a+puissDe(m.tr),0);
+const puissTroupes=()=>puissDe(S.tr)+[...(S.ar||[]),...Object.values(S.rp||{}),...Object.values(S.gg||{})].reduce((a,m)=>a+puissDe(m.tr),0);
 /* ===== RAPPORTS DE COMBAT : toi à gauche, l’adversaire à droite ===== */
 let CURM=null,RAPM=null;
 const etapeAvant=etape;etape=function(m){CURM=m;try{etapeAvant(m)}finally{CURM=null}};
@@ -1400,10 +1400,10 @@ function A(){const a=S.al;if(!a)return null;if(!a.m){const m=[];for(let i=0;i<24
  Object.assign(a,{m,nx:24,rang:4,ch:0,lv:1,xp:0,pa:0,cof:{bois:0,pierre:0,nourriture:0,fer:0,cristaux:0},rc:{},rq:null,cand:[],dem:[],chat:[],pin:[],ann:null,ev:null,sem:null,lim:1e6,don:0,cas:{}})}return a}
 const creerAvant=creerAlliance;creerAlliance=function(){creerAvant();if(S.al){A();alMsg("Aldric","Bienvenue à tous dans "+S.al.nom+" !");calcRS();save();render()}};
 Object.assign(REL,{pacte:"Pacte de non-agression",allie:"Alliance formelle"});COUL.pacte="#9b7bff";
-const nbM=()=>A().m.length+1,cntR=r=>A().m.filter(m=>m.r==r).length+(A().rang==r?1:0),nbCh=()=>A().m.filter(m=>m.ch).length+(A().ch?1:0);
+const nbM=()=>A().en?(A().reels||[]).length||1:A().m.length+1,cntR=r=>A().m.filter(m=>m.r==r).length+(A().rang==r?1:0),nbCh=()=>A().m.filter(m=>m.ch).length+(A().ch?1:0);
 const peut=r=>A().rang>=r;
 const refus=r=>toast("Réservé au rang "+RANG[r]+" ou plus.");
-const PUIS_A=()=>puiss()+A().m.reduce((s,m)=>s+m.p,0);
+const PUIS_A=()=>A().en?(A().reels||[]).reduce((s,m)=>s+m.p,0):puiss()+A().m.reduce((s,m)=>s+m.p,0);
 const alMsg=(q,t)=>{const a=A();if(!a)return;a.chat.push({q,t,h:Date.now()});if(a.chat.length>60)a.chat.shift();if(typeof alMsgEnLigne=='function')alMsgEnLigne(q,t)};
 function alXP(n){const a=A();if(!a||a.lv>=20)return;a.xp+=n;let up=0;while(a.lv<20&&a.xp>=AXP[a.lv-1]){a.xp-=AXP[a.lv-1];a.lv++;up=1}if(up){calcRS();mail("sys","Alliance niveau "+a.lv,["Les bonus collectifs ont augmenté."]);toast("Alliance niveau "+a.lv+" !")}}
 /* bonus collectifs + recherches → stats du joueur */
@@ -1476,7 +1476,7 @@ function alTick(dt){const a=evs();
  let niv=S.b.reduce((s,b)=>s+b.l,0),nr=Object.values(RL()).reduce((s,l)=>s+l,0);if(a.niv!=null&&niv>a.niv)evPts("build",(niv-a.niv)*200);if(a.nr!=null&&nr>a.nr)evPts("rech",(nr-a.nr)*500);a.niv=niv;a.nr=nr;
  if(a.rq&&(a.rq.left-=dt)<=0)finAR();
  if((TCAS-=dt)<=0){TCAS=60;territoires();CASES=PROP.reduce((s,o)=>s+(o=="moi"),0)}
- alXP(xpTerr()*dt/3600);const v=revenu()*dt/3600;if(v)for(const k of["bois","pierre","nourriture","fer"])a.cof[k]+=v;
+ if(!a.en)alXP(xpTerr()*dt/3600);const v=revenu()*dt/3600;if(v)for(const k of["bois","pierre","nourriture","fer"])a.cof[k]+=v;
  S.b.forEach((b,i)=>{if(b.q&&b.q.aide!=null){const max=Math.min(90,a.m.length);if(b.q.aide<max){const n=Math.min(max-b.q.aide,Math.max(0,Math.floor((b.q.acc=(b.q.acc||0)+dt/5))));if(n>0){b.q.acc-=n;b.q.aide+=n;b.q.left=Math.max(1,b.q.left-b.q.tot*.01*(1+bon("aid"))*n)}}}});
  TACC+=Math.min(dt,3600);while(TACC>=30){TACC-=30;const m=a.m[Math.random()*a.m.length|0];
   for(const[e,k]of[[a.ev,1],[a.sem,7]])e.pts+=Math.round(paliers(e,k)[0]/400*(Math.random()*2)*a.m.length/25);
@@ -1531,7 +1531,7 @@ V.al_guerre=page(a=>{let h=`<div class="ql">RALLYES ET SIÈGES</div>`;
  return h});
 V.al_chat=page(a=>{const m=x=>`<div class="cm ${x.q=="Moi"?"moi":""}"><small class="mu">${x.q} · ${new Date(x.h).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})} <span onclick="epingler(${x.h})">${a.pin.includes(x.h)?"· détacher":"· épingler"}</span></small><div>${x.t}</div></div>`;
  const p=a.chat.filter(x=>a.pin.includes(x.h));
- return (p.length?`<div class="box"><div class="ql">📌 ÉPINGLÉS</div>${p.map(m).join("")}</div>`:"")+a.chat.slice(-30).map(m).join("")+`<div class="row"><input id="ch_t" class="inp" placeholder="Ton message" maxlength="200" onkeydown="if(event.key=='Enter')envoyer()">${bt("envoyer()","Envoyer")}</div><p class="mu">Les réponses des autres sont simulées tant que le jeu n’est pas multijoueur.</p>`});
+ return (p.length?`<div class="box"><div class="ql">📌 ÉPINGLÉS</div>${p.map(m).join("")}</div>`:"")+a.chat.slice(-30).map(m).join("")+`<div class="row"><input id="ch_t" class="inp" placeholder="Ton message" maxlength="200" onkeydown="if(event.key=='Enter')envoyer()">${bt("envoyer()","Envoyer")}</div><p class="mu">Messages vus par toute l’alliance.</p>`});
 V.al_bonus=page(a=>{territoires();const L=a.lv,n=k=>Object.keys(S.held||{}).filter(i=>LIEUX[i].k==k).length;
  return `<div class="box"><div class="ql">BONUS COLLECTIFS · NIVEAU ${L}</div>`+BC.map(([nom,u,v],i)=>li(nom+(i==6?"<br><small class='mu'>champions seulement</small>":i==4?"<br><small class='mu'>compté quand le combat de siège existera</small>":""),L<u?"niv. "+u:"+"+Math.round(bcVal(i,L))+" %")).join("")+`</div><div class="box"><div class="ql">TERRITOIRE</div>${li("Cases",fmt(CASES=PROP.reduce((s,o)=>s+(o=="moi"),0)))}${li("Villes",n("ville"))}${li("Capitales",n("cap"))}${li("Forteresses",n("fort"))}${li("Palais",n("palais")+" / 4")}${li("XP d’alliance par heure",fmt(xpTerr()))}<p class="mu">Couleurs sur la carte : vert nous, bleu alliés, violet pacte, blanc neutres, orange hostiles, rouge guerre.</p></div>`+bt("ZM=3;MC={...HOME};view='map';render();dessiner()","Voir le territoire sur la carte","o")});
 V.al_gestion=page(a=>{const n=a.ann&&a.ann.fin>Date.now()?a.ann:{};return `<div class="box"><div class="ql">ANNONCE DE RECRUTEMENT ${n.fin?"(active)":""}</div><p class="mu">Puissance minimale</p><input id="an_min" class="inp" type="number" value="${n.min||0}"><p class="mu">Style de jeu</p><select id="an_style" class="inp">${["Décontracté","Compétitif","Guerre uniquement"].map(s=>`<option ${n.style==s?"selected":""}>${s}</option>`).join("")}</select><p class="mu">Langue(s)</p><input id="an_lang" class="inp" value="${n.lang||"Français"}"><p class="mu">Message (200 caractères)</p><input id="an_txt" class="inp" maxlength="200" value="${n.txt||""}"><div class="acts">${bt("publierAnnonce()","Publier 7 jours","",!peut(3))}</div></div>${a.rang==4?bt("dissoudre()",MSL=="dis"?"Confirmer la dissolution ?":"Dissoudre l’alliance","s"):""}`});
@@ -1653,7 +1653,7 @@ function majAlerte(){let e=$("#alerte");if(!e){e=document.createElement("div");e
  for(const i in S.sg||{}){const s=S.sg[i];if(s.et==2&&s.att<=180)L.push(`<div onclick="voirCible('l${i}')">🚨 Contre-attaque sur ${LIEUX[i].n} dans ${hms(s.att)} : renforce ! ›</div>`)}
  const h=L.join("");if(e._h!=h)e.innerHTML=e._h=h;e.style.display=h?"block":"none"}
 const avancerG=advance;advance=function(dt){if(S.kv&&S.kv.v!=2)S.kv=null;avancerG(dt);if(!PRET)return;Object.assign(BASE,ia().pris);
- if(dt<600){vivre(dt);raidPas(dt)}
+ if(dt<600&&!EN_LIGNE){vivre(dt);raidPas(dt)}
  if(!S.kv&&ouvert("trone")&&!(Date.now()-S.kvFini<FEN.trone.d*36e5))ouvrirKv();
  majKv();majAlerte()};
 
@@ -2025,7 +2025,7 @@ function alOublier(){if(ALREF){ALREF.off();ALREF=null}}
 function alSuivre(){const id=S.al?.en;if(!id||!compte||ALREF)return;ALREF=fbdb.ref("alliances/"+id);
  ALREF.on("value",s=>{const v=s.val();if(!S.al||S.al.en!=id)return;
   if(!v||!v.membres?.[compte.uid]){alOublier();S.al=null;S.ral=null;calcRS();save();toast("Ton alliance n’existe plus.");return render()}
-  const a=A();a.reels=Object.entries(v.membres).map(([u,m])=>({u,n:propre(m.n),p:+m.p||0,vu:+m.vu||0,chef:u==v.chef}));
+  const a=A();a.reels=Object.entries(v.membres).map(([u,m])=>({u,n:propre(m.n),p:+m.p||0,vu:+m.vu||0,chef:u==v.chef}));alTresor(v.tresor);
   let neuf=0;for(const[k,x]of Object.entries(v.chat||{}))if(x.de!=compte.uid&&!a.chat.some(c=>c.id==k)){a.chat.push({id:k,q:propre(x.q),t:msgSur(x.t),h:+x.h||0});neuf++}
   if(neuf){a.chat.sort((x,y)=>x.h-y.h);a.chat.splice(0,Math.max(0,a.chat.length-60));save()}
   if(String(view).startsWith("al")&&document.activeElement?.tagName!="INPUT")render()},()=>{ALREF=null;alErr()})}
@@ -2046,5 +2046,345 @@ const alliSeule=V.alli;V.alli=function(){if(!compte)return alliSeule();
 const carteRejointe=rejoindreCarte;rejoindreCarte=function(){carteRejointe();
  fbdb.ref("alliances").on("value",s=>{ALS=s.val()||{};if(view=="alli"&&!S.al&&document.activeElement?.tagName!="INPUT")render()});alSuivre();
  setInterval(()=>{if(S.al?.en){alSuivre();fbdb.ref("alliances/"+S.al.en+"/membres/"+compte.uid).set(moiMembre()).catch(()=>{})}},60000)};
+/* ----- sans bots, coffre et recherches communs ----- */
+function sansBots(a){a.m=[];a.cand=[];a.dem=[];a.chat=a.chat.filter(c=>c.id||c.q=="Moi"||c.q=="Coffre")}
+function alTresor(t){const a=A(),av=JSON.stringify(a.rc);t=t||{};for(const k of COF)a.cof[k]=+t.cof?.[k]||0;
+ a.rc={};for(const d of AR)if(t.rc?.[d[0]])a.rc[d[0]]=+t.rc[d[0]];
+ a.rq=t.rq?{id:t.rq.id,left:(t.rq.fin-maintenant())/1000}:null;if(a.rq&&!AR.some(d=>d[0]==a.rq.id))a.rq=null;
+ if(JSON.stringify(a.rc)!=av){calcRS();save()}}
+/* toute modification passe par là : deux joueurs en même temps ne s’écrasent pas */
+function alTx(fn){return fbdb.ref("alliances/"+S.al.en+"/tresor").transaction(t=>{t=t||{};t.cof=t.cof||{};t.rc=t.rc||{};
+ if(t.rq&&t.rq.fin<=maintenant()){t.rc[t.rq.id]=(t.rc[t.rq.id]||0)+1;t.rq=null}fn(t);return t}).catch(alErr)}
+const ALoc=A;A=function(){const a=ALoc();if(a?.en)sansBots(a);return a};
+const auCoffre=(f,k)=>{const a=A();if(!a?.en)return f(k);const b=a.cof[k];f(k);const d=a.cof[k]-b;if(d)alTx(t=>t.cof[k]=Math.max(0,(t.cof[k]||0)+d))};
+const donnerL=donner;donner=k=>auCoffre(donnerL,k);
+const retirerL=retirer;retirer=k=>auCoffre(retirerL,k);
+function alRemplir(){alTx(t=>{for(const k of COF)t.cof[k]=(t.cof[k]||0)+(k=="cristaux"?1e5:6e8)})}
+const coffreL=V.al_coffre;V.al_coffre=function(){const h=coffreL();return S.al?.en?h.replace(/onclick="for\(const k of COF\)[^"]*"/,'onclick="alRemplir()"'):h};
+const lancerL=lancerAR;lancerAR=function(id){const a=A();if(!a.en)return lancerL(id);if(!peut(3))return refus(3);
+ const d=AR.find(x=>x[0]==id),l=a.rc[id]||0,nv=d[4][l];if(a.rq)return toast("Une recherche d’alliance est déjà en cours.");if(!nv||a.lv<nv[2])return;
+ const c=coutR(nv[1]);if(Object.entries(c).some(([k,n])=>a.cof[k]<n))return toast("Le coffre n’a pas assez de ressources.");
+ alTx(t=>{if(t.rq||(t.rc[id]||0)!=l||Object.entries(c).some(([k,n])=>(t.cof[k]||0)<n))return;for(const[k,n]of Object.entries(c))t.cof[k]-=n;t.rq={id,fin:maintenant()+DREC[l]*1000/(S.mult||1)}})};
+const finL=finAR;finAR=function(){const a=A();if(!a.en)return finL();a.rq=null;alTx(()=>{})};
+
+/* ===== MONDE PARTAGÉ : rangs, niveau, rallyes, territoire, guerre, forteresses, palais, Trône, admin =====
+   Valeurs marquées PROVISOIRE : à régler ici. Tout est calculé sur les appareils des joueurs. */
+var MONDE={},MONDE_PRET=false,ALS_PRET=false,xpAttente=0,TRO_T=0;
+const H=36e5,J=864e5;
+const AVANCE_FORT=12*H,PREPA_GUERRE=12*H,PROTEGE_FORT=7*J;
+const RAYON={ville:8,cap:12,fort:7,palais:5,trone:7};
+/* page « Territoires » §5 ter : [marche, récolte, rallye (%), revenu du coffre ×] par niveau de ville */
+const BTER=[[2,5,3,1],[3,8,5,2],[4,11,8,3],[6,14,11,5],[8,17,15,8],[10,20,20,12]];
+const REVENU_BASE=500,CRIST_BASE=5; // PROVISOIRE : par heure, de chaque ressource (cristaux aux niv. 5-6)
+const admin=()=>MONDE.admin||{};
+const estAdmin=()=>!!compte&&compte.pseudo==ADMIN_PSEUDO.toLowerCase();
+const monAl=()=>S&&S.al&&S.al.en||null;
+const moi=()=>compte.uid;
+const nomAl=a=>a?nomSur(ALS[a]?.nom||(a.startsWith("u:")?"Sans alliance":"Alliance disparue")):"Personne";
+const dateTxt=t=>new Date(t).toLocaleString("fr-FR",{weekday:"short",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+const forceL=c=>Math.round(force(c)*(admin().diff||1));
+const pvM=c=>Math.round(pvMax(c)*(admin().diff||1));
+const niv=c=>Math.max(1,Math.min(6,c.l||1));
+const estVille=c=>c.k=="ville"||c.k=="cap";
+
+/* ---------- calendrier et admin ---------- */
+const JOUR_FEN={palais:{j:3,h:20,d:2,s:6,n:"mercredi 20 h – 22 h"},trone:{j:6,h:20,d:4,s:7,n:"samedi 20 h – minuit"}};
+const debutSem=s=>admin().debut?admin().debut+(s)*7*J:0; // s semaines après l’ouverture
+function fortsOuverts(){const n=maintenant(),m=admin().fort;return!!(m&&n>=m)||!!(admin().debut&&n>=debutSem(5))}
+/* fenêtre en cours d’un palais ou du Trône : {debut,fin} ou null */
+function fenetre(k){const f=JOUR_FEN[k],n=maintenant(),m=admin()[k];if(m&&n>=m&&n<m+f.d*H)return{debut:m,fin:m+f.d*H};
+ if(!admin().debut||n<debutSem(f.s))return null;const d=new Date(n);d.setHours(f.h,0,0,0);return d.getDay()==f.j&&n>=+d&&n<+d+f.d*H?{debut:+d,fin:+d+f.d*H}:null}
+function prochaine(k){const f=JOUR_FEN[k],n=maintenant(),m=admin()[k],l=[];if(m&&m>n)l.push(m);
+ if(admin().debut){const d=new Date(Math.max(n,debutSem(f.s)));d.setHours(f.h,0,0,0);while(d.getDay()!=f.j||+d<Math.max(n,debutSem(f.s)))d.setDate(d.getDate()+1);l.push(+d)}
+ return l.length?Math.min(...l):0}
+function etatOuverture(k){if(k=="fort"){if(fortsOuverts())return"ouvertes";const m=[admin().fort,debutSem(5)].filter(t=>t>maintenant());return m.length?"le "+dateTxt(Math.min(...m)):"pas encore programmées"}
+ if(fenetre(k))return"OUVERT jusqu’à "+dateTxt(fenetre(k).fin);const p=prochaine(k);return p?"le "+dateTxt(p):"pas encore programmé"}
+
+/* ---------- possession, territoire ---------- */
+const lieu=i=>MONDE.lieux?.["l"+i]||{};
+const maitre=i=>{const a=i==ITR?(MONDE.trone?.lord?.al):lieu(i).a;return a&&ALS[a]?a:null};
+const proprioL=proprio;proprio=i=>{if(!EN_LIGNE)return proprioL(i);const a=maitre(i);return a?a==monAl()?"moi":a:null};
+function relBrut(a,b){return MONDE.rel?.[a]?.[b]}
+function relAl(b){const a=monAl();if(!a||!b||a==b)return"neutre";const x=relBrut(a,b),y=relBrut(b,a);
+ if(x?.k=="guerre"||y?.k=="guerre")return"guerre";if(x?.k=="hostile"||y?.k=="hostile")return"hostile";if(x&&y&&x.k==y.k&&(x.k=="allie"||x.k=="pacte"))return x.k;return"neutre"}
+function guerreActive(b){const a=monAl(),l=[relBrut(a,b),relBrut(b,a)].filter(x=>x?.k=="guerre");if(!l.length)return 0;const t=Math.min(...l.map(x=>x.t))+(admin().sansPrepa?0:PREPA_GUERRE);return t<=maintenant()?1:t}
+const relationL=relation;relation=a=>EN_LIGNE?relAl(a):relationL(a);
+const couleurL=couleur;couleur=o=>EN_LIGNE?(o=="moi"?COUL.moi:COUL[relAl(o)]||COUL.neutre):couleurL(o);
+let terrVer=0;
+const terrL=territoires;territoires=function(){if(!EN_LIGNE)return terrL();const k=terrVer+"|"+monAl();if(k==TK&&TERR)return;TK=k;PROP=Array(CW*CH).fill(null);const D=new Float32Array(CW*CH).fill(1e9);
+ LIEUX.forEach((l,i)=>{const R=RAYON[l.k],o=proprio(i);if(!R||o==null)return;for(let y=Math.max(0,l.y-R);y<=Math.min(CH-1,l.y+R);y++)for(let x=Math.max(0,l.x-R);x<=Math.min(CW-1,l.x+R);x++){const d=Math.hypot(x-l.x,y-l.y)/R,n=y*CW+x;if(d<=1&&d<D[n]){D[n]=d;PROP[n]=o}}});
+ TERR=TERR||document.createElement("canvas");TERR.width=CW*4;TERR.height=CH*4;const g=TERR.getContext("2d");g.clearRect(0,0,TERR.width,TERR.height);
+ for(let n=0;n<CW*CH;n++){const o=PROP[n];if(o==null)continue;const x=n%CW,y=n/CW|0;g.fillStyle=couleur(o)+"55";g.fillRect(x*4,y*4,4,4);g.fillStyle=couleur(o);for(const[v,a,b,w,h]of[[-1,0,0,1,4],[1,3,0,1,4],[-CW,0,0,4,1],[CW,0,3,4,1]])if(PROP[n+v]!==o)g.fillRect(x*4+a,y*4+b,w,h)}};
+const dessinSansAl=dessinerLieux;dessinerLieux=function(g,X,Y,W,Ht,texte){if(EN_LIGNE&&!S.al){territoires();g.drawImage(TERR,X(0),Y(0),CW*ZM,CH*ZM)}dessinSansAl(g,X,Y,W,Ht,texte);
+ if(!EN_LIGNE)return;for(const[k,l]of Object.entries(MONDE.lieux||{})){const i=+k.slice(1),L=LIEUX[i];if(!L||ZM<4)continue;const y=L.y-L.c/2-14/ZM;if(l.occ&&ALS[l.occ])texte("🛡 "+nomAl(l.occ),L.x+.5,y);else if(maitre(i)&&ZM>=7)texte(nomAl(l.a),L.x+.5,y)}
+ const t=MONDE.trone;if(t&&["melee","prep","def"].includes(t.ph))texte("⚔️ "+PHT[t.ph],CX+.5,CY-5);else if(t?.lord)texte("👑 "+propre(t.lord.n),CX+.5,CY-5)};
+/* bonus du territoire : quand ma ville est chez nous */
+function bonusTerr(){if(!EN_LIGNE||!monAl()||!MONDE_PRET)return null;let best=null,bd=1;LIEUX.forEach((l,i)=>{if(!estVille(l)||maitre(i)!=monAl())return;const d=Math.hypot(HOME.x-l.x,HOME.y-l.y)/RAYON[l.k];if(d<=bd){bd=d;best=l}});
+ if(!best)return null;const b=BTER[niv(best)-1],m=best.k=="cap"?1.5:1;return{march:b[0]*m/100,harv:b[1]*m/100,rally:b[2]*m/100}}
+const calcMonde=calcRS;calcRS=function(){calcMonde();if(!EN_LIGNE)return;const b=bonusTerr(),o=S.rs,add=(k,v)=>o[k]=(o[k]||0)+v;if(b){add("march",b.march);add("harv",b.harv)}
+ const L=MONDE.trone?.lord;if(L&&compte&&L.u!=compte.uid&&L.c==civ()){add("atk",.1);add("def",.1);add("prod",.1)}};
+
+/* ---------- forteresses et Zone des Cendres ---------- */
+function mesForts(){return LIEUX.filter((l,i)=>l.k=="fort"&&maitre(i)&&maitre(i)==monAl()).length}
+function zoneATous(){const t=MONDE.zone?.t;return!!t&&(!!admin().sansAvance||maintenant()>=t+AVANCE_FORT)}
+function accesZone(){return!EN_LIGNE||zoneATous()||mesForts()>0}
+function passFort(i){return EN_LIGNE?zoneATous()||tenu(i):tenu(i)}
+const tpL=teleporter;teleporter=function(x,y){if(EN_LIGNE){const dx=x??CX+6,dy=y??CY+6,retourChezSoi=x==null&&presTrone();if(!retourChezSoi&&tAt(dx,dy)==4&&!accesZone())return toast("La Zone des Cendres est fermée.");if(Object.keys(S.rp||{}).length||Object.keys(S.gg||{}).length)return toast("Rappelle d’abord tes armées.")}tpL(x,y)};
+
+/* ---------- niveau d’alliance, coffre, rangs (communs) ---------- */
+const xpNiv=total=>{let lv=1,x=total;while(lv<20&&x>=AXP[lv-1]){x-=AXP[lv-1];lv++}return{lv,xp:lv<20?x:0}};
+const alXPL=alXP;alXP=function(n){const a=A();if(!a)return;if(!a.en)return alXPL(n);xpAttente+=n};
+function envoyerXP(){const n=Math.round(xpAttente);if(!n||!monAl())return;xpAttente=0;alTx(t=>t.xp=(t.xp||0)+n)}
+const tresorL=alTresor;alTresor=function(t){tresorL(t);const a=A(),v=xpNiv(+t?.xp||0),av=a.lv;a.lv=v.lv;a.xp=v.xp;if(v.lv!=av){calcRS();save();if(v.lv>av)toast("Alliance niveau "+v.lv+" !")}};
+const prendreEvL=prendreEv;prendreEv=function(k){const a=A();if(!a?.en)return prendreEvL(k);const av={...a.cof};prendreEvL(k);const d=COF.filter(r=>a.cof[r]!=av[r]).map(r=>[r,a.cof[r]-av[r]]);if(d.length)alTx(t=>d.forEach(([r,n])=>t.cof[r]=(t.cof[r]||0)+n))};
+const rangDe=(v,u)=>u==v.chef?4:Math.max(1,Math.min(3,+v.rangs?.[u]||1));
+function majMoiAl(){const v=ALS[monAl()];if(!v||!v.membres?.[moi()])return;const a=A(),r=rangDe(v,moi()),ch=v.champ?.[moi()]?1:0;const chg=a.rang!=r||a.ch!=ch;a.rang=r;a.ch=ch;a.civ=v.civ;
+ a.reels=Object.entries(v.membres).map(([u,m])=>({u,n:propre(m.n),p:+m.p||0,vu:+m.vu||0,chef:u==v.chef,r:rangDe(v,u),ch:v.champ?.[u]?1:0}));a.lim=+v.lim||1e6;if(chg){calcRS();save()}}
+/* le revenu du territoire tombe une seule fois pour toute l’alliance */
+function revenusTerritoire(){const a=monAl();if(!a||!MONDE_PRET||!ALS_PRET)return;const miens=LIEUX.map((l,i)=>[l,i]).filter(([l,i])=>maitre(i)==a);territoires();
+ let res=0,cri=0,xp=PROP.reduce((s,o)=>s+(o=="moi"),0)*200;for(const[l]of miens){const m=BTER[niv(l)-1][3]*(l.k=="cap"?2:1);if(estVille(l)){res+=REVENU_BASE*m;if(niv(l)>=5)cri+=CRIST_BASE*m;xp+=1000}else xp+=l.k=="fort"?5000:20000}
+ alTx(t=>{const n=maintenant(),dh=Math.min(72,Math.max(0,n-(t.rev||n))/H);t.rev=n;if(!dh)return;for(const k of KR)t.cof[k]=(t.cof[k]||0)+Math.round(res*dh);if(cri)t.cof.cristaux=(t.cof.cristaux||0)+Math.round(cri*dh);t.xp=(t.xp||0)+Math.round(xp*dh)})}
+const alRef=()=>fbdb.ref("alliances/"+monAl());
+const echec=()=>toast("⚠️ Non enregistré : règles Firebase à jour ?");
+let MSL2=null;
+function alGrade(u,d){const v=ALS[monAl()],a=A(),r=rangDe(v,u)+d;if(r<1||r>3)return;if(a.rang<=Math.max(rangDe(v,u),r))return toast("Ton rang ne le permet pas.");
+ if(r>1&&Object.keys(v.membres).filter(x=>rangDe(v,x)==r).length>=RMAX[r])return toast("Plus de place au rang "+RANG[r]+".");alRef().child("rangs/"+u).set(r).catch(echec)}
+function alChamp(u){const v=ALS[monAl()];if(!peut(3))return refus(3);if(!v.champ?.[u]&&Object.keys(v.champ||{}).length>=CHMAX)return toast("5 champions maximum.");alRef().child("champ/"+u).set(v.champ?.[u]?null:true).catch(echec)}
+function alExpulser(u){const v=ALS[monAl()],a=A();if(!peut(2))return refus(2);if(a.rang<=rangDe(v,u))return toast("Ton rang ne le permet pas.");if(MSL2!="x"+u){MSL2="x"+u;return render()}MSL2=null;alRef().child("membres/"+u).set(null).catch(echec)}
+function alTransferer(u){if(A().rang!=4)return refus(4);if(MSL2!="t"+u){MSL2="t"+u;return render()}MSL2=null;alRef().update({chef:u,["rangs/"+moi()]:3,["rangs/"+u]:null}).catch(echec)}
+alMettreEnLigne=function(){if(!compte||!S.al||S.al.en)return;const id="a"+compte.uid+Date.now().toString(36);
+ fbdb.ref("alliances/"+id).set({nom:S.al.nom,civ:civ(),chef:compte.uid,membres:{[compte.uid]:moiMembre()}}).then(()=>{S.al.en=id;save();alSuivre();render()}).catch(alErr)};
+const membresL=V.al_membres;V.al_membres=function(){const a=S.al&&A();if(!a?.en)return membresL();majMoiAl();const l=[...(a.reels||[])].sort((x,y)=>y.r-x.r||y.p-x.p);
+ return `<div class="box">`+[4,3,2,1].map(r=>li(RANG[r],l.filter(m=>m.r==r).length+" / "+RMAX[r])).join("")+li("⭐ Champions",l.filter(m=>m.ch).length+" / "+CHMAX)+`</div>`+l.map(m=>{const u=m.u.replace(/[^\w-]/g,""),ouv=String(MSL2||"").slice(1)==u||MSL2=="o"+u,soi=u==moi();
+  return `<div class="cd"><div class="row" onclick="MSL2=MSL2=='o${u}'?null:'o${u}';render()"><span>${maintenant()-m.vu<90000?"🟢 ":""}<b>${m.n}</b> ${m.ch?"⭐":""}${soi?" (toi)":""}<br><small class="mu">${RANG[m.r]} · ${fmt(m.p)}</small></span><span class="mu">${ouv?"▴":"▾"}</span></div>${ouv?`<div class="zb wrap">${!soi&&m.r<4&&a.rang>m.r?bt(`alGrade('${u}',1)`,"Promouvoir","",a.rang<=m.r+1||m.r>=3)+bt(`alGrade('${u}',-1)`,"Rétrograder","s",m.r<=1)+bt(`alExpulser('${u}')`,MSL2=="x"+u?"Confirmer ?":"Expulser","s",!peut(2)):""}${peut(3)?bt(`alChamp('${u}')`,m.ch?"Retirer ⭐":"Champion ⭐","s"):""}${a.rang==4&&!soi?bt(`alTransferer('${u}')`,MSL2=="t"+u?"Confirmer ?":"Donner le titre de Chef","s"):""}</div>`:""}</div>`}).join("")};
+
+/* ---------- guerre et diplomatie ---------- */
+function alDiplo(b,k){if(!peut(3))return refus(3);const a=monAl();b=String(b);if(!ALS[b])return;const raisonG=$("#cas_"+b)?.value||"Contestation";
+ fbdb.ref("monde/rel/"+a+"/"+b).set(k=="neutre"?null:{k,t:maintenant(),r:k=="guerre"?raisonG:""}).then(()=>{toast(nomAl(b)+" : "+(REL[k]||k));alMsg("Alliance","Relation avec "+nomAl(b)+" : "+(REL[k]||k))}).catch(echec)}
+function ligneGuerre(b){const g=guerreActive(b);return g>1?"⏳ Les attaques commencent le "+dateTxt(g):g==1?"🔥 Attaques autorisées":""}
+function diploHtml(){const a=monAl(),l=Object.entries(ALS).filter(([id])=>id!=a);if(!l.length)return`<p class="mu">Aucune autre alliance pour l’instant.</p>`;
+ return l.map(([id,v])=>{const i=id.replace(/[^\w-]/g,""),mien=relBrut(a,i),eux=relBrut(i,a),r=relAl(i);
+  return `<div class="cd"><div class="row"><span style="color:${COUL[r]}">■ ${nomSur(v.nom)}<br><small class="mu">${nomSur(v.civ)} · ${REL[r]}${eux&&!mien?" (ils proposent : "+REL[eux.k]+")":""}</small></span><select class="sel" ${peut(3)?"":"disabled"} onchange="this.blur();alDiplo('${i}',this.value)">${["neutre","pacte","allie","hostile","guerre"].map(k=>`<option value="${k}" ${(mien?.k||"neutre")==k?"selected":""}>${REL[k]}</option>`).join("")}</select></div>
+  <div class="row"><span class="mu">${r=="guerre"?ligneGuerre(i)+" · raison : "+texteSur((mien?.k=="guerre"?mien:eux).r):"Raison si tu déclares la guerre"}</span>${r=="guerre"?"":`<select class="sel" id="cas_${i}">${CASUS.map(c=>`<option>${c}</option>`).join("")}</select>`}</div></div>`}).join("")}
+
+/* ---------- composition d’une armée partagée ---------- */
+let CPM=null;
+const RPT=()=>S.rp||(S.rp={}),GARN=()=>S.gg||(S.gg={});
+function composerM(mode,key,rid){if(!monAl()&&mode!="trone")return toast("Il faut être dans une alliance.");CPM={mode,key,rid,tr:{},h:[],d:1};modal(vueM)}
+const trM=()=>Object.fromEntries(Object.entries(CPM.tr).map(([k,v])=>[k,[...v]]));
+const hbM=()=>CPM.h.reduce((a,i)=>a+bonusH(i),0),nbM2=()=>Object.values(CPM.tr).flat().reduce((a,b)=>a+b,0);
+const forceM=()=>Math.round(avecTroupes(trM(),hbM(),power));
+function fixM(id,r,n){CPM.tr[id]=CPM.tr[id]||[0,0,0,0,0];CPM.tr[id][r]=Math.max(0,Math.min(S.tr[id][r],Math.floor(+n||0)));vueM()}
+function toutM(){for(const id in S.tr||{})CPM.tr[id]=[...S.tr[id]];CPM.h=Object.keys(HR_()).filter(i=>!occupes().includes(i)).sort((a,b)=>bonusH(b)-bonusH(a)).slice(0,3);vueM()}
+function herosM(i){const k=CPM.h.indexOf(i);if(k>=0)CPM.h.splice(k,1);else if(CPM.h.length<3)CPM.h.push(i);vueM()}
+const TITREM={rally:"Ouvrir un rallye",join:"Rejoindre le rallye",gar:"Envoyer une garnison",trone:"Armée vers le Trône"};
+function vueM(){if(!CPM)return;const c=CPM.key[0]=="j"?cible(CPM.key):cible(CPM.key);let h=sheetTop(TITREM[CPM.mode],c?c.n:"")+`<button onclick="toutM()">✨ Tout envoyer</button> <h3>Soldats</h3>`;let vide=true;
+ for(const id in S.tr||{})S.tr[id].forEach((st,r)=>{if(!st)return;vide=false;h+=`<div class="lig"><span>${TR[id][0]} R${r+1} <small class="mu">/ ${fmt(st)}</small></span><input class="inp" type="number" inputmode="numeric" value="${CPM.tr[id]?.[r]||0}" onchange="fixM('${id}',${r},this.value)"><button class="s" onclick="fixM('${id}',${r},${st})">Max</button></div>`});
+ if(vide)h+=`<p class="mu">Aucune troupe disponible : entraîne-en dans une Caserne.</p>`;
+ h+=`<h3>Héros (${CPM.h.length}/3)</h3><div class="zb wrap">`+Object.keys(HR_()).filter(i=>!occupes().includes(i)).map(i=>`<button class="${CPM.h.includes(i)?"":"s"}" onclick="herosM('${i}')">${HD[i][0]} +${Math.round(bonusH(i)*100)} %</button>`).join("")+`</div>`;
+ if(CPM.mode=="rally")h+=`<h3>Temps de rassemblement</h3><div class="zb">`+DUREES.map(([s],i)=>`<button class="${CPM.d==i?"":"s"}" onclick="CPM.d=${i};vueM()">${s/60} min</button>`).join("")+`</div>`;
+ sheetBox(h+`<p>Soldats : <b>${fmt(nbM2())}</b> · Force : <b>${fmt(forceM())}</b></p><button ${nbM2()?"":"disabled"} onclick="envoyerM()">Envoyer</button>`)}
+/* retire les troupes de la ville et renvoie le paquet envoyé */
+function prelever(){const tr=trM(),p={tr,h:[...CPM.h],f:forceM()},mt={};for(const t in STB)mt[t]=multType(t)*(1+hbM());p.mt=mt;for(const id in tr)tr[id].forEach((n,r)=>S.tr[id][r]-=n);return p}
+function rendre(p){if(!p)return;for(const id in p.tr){S.tr[id]=S.tr[id]||[0,0,0,0,0];p.tr[id].forEach((n,r)=>S.tr[id][r]+=n)}}
+/* pertes d’un paquet : 60 % blessés (si place à l’hôpital), le reste mort */
+function perdre(tr,frac){let place=Math.max(0,hCap()-wdTot()),tot=0,bl=0;S.wd=S.wd||{};for(const id in tr)tr[id].forEach((n,r)=>{const f=typeof frac=="object"?+frac[id+r]||0:frac,x=Math.min(n,Math.round(n*f));if(!x)return;const b=Math.min(Math.floor(x*.6),Math.floor(place));place-=b;tr[id][r]-=x;(S.wd[id]=S.wd[id]||[0,0,0,0,0])[r]+=b;tot+=x;bl+=b});return{bl,morts:tot-bl}}
+function envoyerM(){if(!CPM||!nbM2())return;const{mode,key,rid,d}=CPM;
+ if(mode=="rally")return creerRallye(key,DUREES[d][0]);if(mode=="join")return joindreRallye(rid);
+ if(ARM().length>=2)return toast("Marches pleines (2/2).");const c=cible(key),p=prelever(),trajet=wtrip(c)+15;
+ ARM().push({cible:key,tr:p.tr,h:p.h,rally:false,p:chemin(c),trajet,left:trajet,tot:trajet,phase:"aller",n:0,sh:mode,f:p.f});CPM=null;closeM();MSEL=null;toast("Armée en route");save();render()}
+const etapeMonde=etape;etape=function(m){if(!m.sh||m.phase!="aller")return etapeMonde(m);
+ ARM().splice(ARM().indexOf(m),1);const p={tr:m.tr,h:m.h,f:m.f,trajet:m.trajet,p:m.p,cible:m.cible};save();(m.sh=="trone"?arriveTrone:arriveGarnison)(p)};
+function retourner(p){ARM().push({cible:p.cible,tr:p.tr,h:p.h,rally:false,p:p.p||[],trajet:p.trajet||15,left:p.trajet||15,tot:p.trajet||15,phase:"retour",n:0});save();render()}
+
+/* ---------- garnisons ---------- */
+const tenant=i=>lieu(i).occ||maitre(i);
+function arriveGarnison(p){const i=+p.cible.slice(1),a=monAl();
+ fbdb.ref("monde/lieux/l"+i).transaction(l=>{l=l||{};if(!a||(l.occ||l.a)!=a)return;(l.gar=l.gar||{})[moi()]={al:a,n:compte.pseudo,f:p.f+(l.gar[moi()]?.f||0)};return l})
+ .then(r=>{if(!r.committed){toast("Ce lieu n’est plus à nous.");return retourner(p)}const g=GARN()["l"+i];if(g){for(const id in p.tr){g.tr[id]=g.tr[id]||[0,0,0,0,0];p.tr[id].forEach((n,x)=>g.tr[id][x]+=n)}g.f+=p.f;g.h=p.h}else GARN()["l"+i]={...p,f:p.f};mail("combat","Garnison arrivée — "+LIEUX[i].n,["Force : "+fmt(p.f)]);save();render()}).catch(()=>{echec();retourner(p)})}
+function rappeler(k){const ref=k=="trone"?"monde/trone/gar/":"monde/lieux/"+k+"/gar/",g=GARN()[k];if(!g)return;delete GARN()[k];retourner(g);fbdb.ref(ref+moi()).set(null).catch(echec)}
+function majGarnisons(){if(!MONDE_PRET||!compte)return;let chg=false;for(const[k,g]of Object.entries(GARN())){const node=k=="trone"?MONDE.trone:MONDE.lieux?.[k],e=node?.gar?.[moi()];
+ if(e){if(e.f<g.f*.999){const r=perdre(g.tr,1-e.f/g.f);g.f=e.f;mail("combat","Garnison attaquée — "+(k=="trone"?"Kael-Vorn":LIEUX[+k.slice(1)].n),["Blessés : "+fmt(r.bl),"Morts : "+fmt(r.morts)]);chg=true}}
+ else{const a=k=="trone"?node?.occ?.al:node?.occ||node?.a,delogee=a!=(monAl()||"u:"+moi());if(delogee)perdre(g.tr,.35);delete GARN()[k];retourner(g);mail("combat",delogee?"Garnison chassée":"Garnison de retour",[k=="trone"?"Kael-Vorn":LIEUX[+k.slice(1)].n]);chg=true}}
+ if(chg){save();render()}}
+
+/* ---------- rallyes à plusieurs ---------- */
+const rallyes=()=>Object.entries(ALS[monAl()]?.rallyes||{});
+function blocageM(c){if(!monAl())return"Il faut être dans une alliance.";if(wdist(c)<0)return"Inaccessible : la Zone des Cendres est fermée ou le chemin est bloqué.";
+ if(c.k=="pvp"){const a=AUTRES[c.uid];if(!a)return"Joueur introuvable.";if(a.sh>maintenant())return"Ce joueur est protégé.";if(ALS[monAl()].membres?.[c.uid])return"C’est un allié.";return""}
+ const i=c.i,a=maitre(i),L=lieu(i);if(tenant(i)==monAl())return"Ce lieu est déjà à nous.";
+ if(estVille(c)){if(c.civ!="cendres"&&c.civ!=civ())return"Territoire d’une autre civilisation : impossible à contrôler.";
+  if(c.l>1&&!(c.civ=="cendres"&&c.l==5)&&!LIEUX.some((h,j)=>estVille(h)&&maitre(j)==monAl()&&Math.hypot(h.x-c.x,h.y-c.y)<=30))return"Trop loin : prenez d’abord une ville voisine."}
+ if(c.k=="fort"){if(!fortsOuverts())return"Forteresses fermées : ouverture "+etatOuverture("fort")+".";if(L.ferme>maintenant())return"Forteresse protégée jusqu’au "+dateTxt(L.ferme)+"."}
+ if(c.k=="palais"&&!fenetre("palais"))return"Palais fermé : ouverture "+etatOuverture("palais")+".";
+ const d=c.k=="palais"?L.occ||a:a;
+ if(d&&d!=monAl()&&c.k!="fort"&&c.k!="palais"){if(relAl(d)!="guerre")return"Tenu par "+nomAl(d)+" : déclare la guerre pour attaquer.";const g=guerreActive(d);if(g>1)return"Guerre en préparation : attaques le "+dateTxt(g)+"."}
+ return""}
+function creerRallye(key,duree){const c=cible(key),b=blocageM(c);if(b)return toast(b);if(rallyes().some(([,r])=>r.key==key&&!r.res))return toast("Un rallye vise déjà cette cible.");
+ const p=prelever(),n=maintenant(),mult=S.mult||1,dep=n+duree*1000/mult,rid="r"+n.toString(36)+Math.random().toString(36).slice(2,5),bt_=bonusTerr();
+ const bots={};if(admin().bots!==false)["Aldric","Seren","Kaya"].slice(0,2+(Math.random()*2|0)).forEach((nom,i)=>bots["b"+i]={n:nom+" (bot)",f:Math.round(p.f*(.15+Math.random()*.15))});
+ const r={de:moi(),n:compte.pseudo,key,nom:c.n,dep,arr:dep+(wtrip(c)+15)*1000/mult,bonus:bt_?bt_.rally:0,bots,parts:{[moi()]:partRallye(p)}};
+ RPT()[rid]={tr:p.tr,h:p.h,f:p.f};CPM=null;closeM();MSEL=null;save();
+ alRef().child("rallyes/"+rid).set(r).then(()=>{alMsg("Moi","📣 Rallye sur "+c.n+" : rejoignez-moi !");if(c.k=="pvp"){S.egide=0;S.depFini=1;S.lastAtk=maintenant()}view="al_guerre";render()}).catch(()=>{echec();rendre(RPT()[rid]);delete RPT()[rid];render()})}
+const partRallye=p=>({n:compte.pseudo,f:p.f,tr:JSON.stringify(p.tr),mt:JSON.stringify(p.mt)});
+function joindreRallye(rid){const r=ALS[monAl()]?.rallyes?.[rid];if(!r||r.res||maintenant()>=r.dep)return toast("Trop tard : le rallye est parti.");if(RPT()[rid])return toast("Tu es déjà dans ce rallye.");
+ const p=prelever();RPT()[rid]={tr:p.tr,h:p.h,f:p.f};CPM=null;closeM();save();
+ alRef().child("rallyes/"+rid+"/parts/"+moi()).set(partRallye(p)).then(()=>{toast("Tu as rejoint le rallye");view="al_guerre";render()}).catch(()=>{echec();rendre(RPT()[rid]);delete RPT()[rid];render()})}
+function annulerRallye(rid){alRef().child("rallyes/"+rid+"/res").set({t:maintenant(),annule:1}).catch(echec)}
+/* calcul du combat : fait une seule fois, par le premier membre connecté à l’arrivée */
+function resoudreRallyes(){const a=monAl();if(!a||!MONDE_PRET||!compte||coupe)return;
+ for(const[rid,r]of rallyes()){if(r.res||maintenant()<r.arr)continue;
+  fbdb.ref("alliances/"+a+"/rallyes/"+rid+"/pris").transaction(x=>x&&maintenant()-x.t<30000?undefined:{u:moi(),t:maintenant()}).then(o=>{if(o.committed)calculerRallye(a,rid)}).catch(()=>{})}}
+async function calculerRallye(a,rid){const ref=fbdb.ref("alliances/"+a+"/rallyes/"+rid),r=(await ref.once("value")).val();if(!r||r.res||!r.parts)return;
+ const c=cible(r.key),parts=Object.values(r.parts),F=Math.round((parts.reduce((s,p)=>s+p.f,0)+Object.values(r.bots||{}).reduce((s,p)=>s+p.f,0))*(1+(+r.bonus||0)));
+ const noms=parts.map(p=>propre(p.n)).concat(Object.values(r.bots||{}).map(p=>texteSur(p.n))).join(", ");
+ const res={t:maintenant(),perte:0,gagne:0,txt:["Participants : "+noms,"Force : "+fmt(F)]};
+ if(!c)res.annule=1;else if(r.key[0]=="j")rallyeJoueur(r,c,parts,res);else await rallyeLieu(a,c,F,res);
+ await ref.child("res").set(res)}
+async function rallyeLieu(a,c,F,res){const i=c.i,fen=fenetre("palais");let deg=0,D=0,etat="",avant=null,reste=0;
+ const o=await fbdb.ref("monde/lieux/l"+i).transaction(l=>{l=l||{};const n=maintenant(),max=pvM(c),def=l.occ||(l.a&&ALS[l.a]?l.a:null);etat="";avant=def;
+  if(def==a){etat="nous";return l}if(c.k=="fort"&&l.ferme>n){etat="protege";return l}if(c.k=="palais"&&!fen){etat="ferme";return l}
+  if(c.k=="palais"&&l.occ&&n<l.occT+3e5){etat="invul";return l}
+  D=Math.round((def?forceL(c)*.5:forceL(c))+Object.values(l.gar||{}).filter(g=>g.al==def).reduce((s,g)=>s+g.f,0));
+  const pv=Math.min(max,(l.pv??max)+max*(n-(l.pt||n))/(36000*1000));deg=Math.round(F*(.5+Math.random()*.5)*Math.min(1,F/(F+D||1)*1.6));reste=Math.max(0,Math.round(pv-deg));l.pv=reste;l.pt=n;
+  for(const g of Object.values(l.gar||{}))g.f=Math.round(g.f*(1-Math.min(.3,.2*F/(F+D||1))));
+  if(!reste){l.pv=max;delete l.gar;if(c.k=="palais"){l.occ=a;l.occT=n;l.occFin=fen.fin;etat="entre"}else{l.a=a;etat="pris";if(c.k=="fort")l.ferme=n+PROTEGE_FORT}}
+  return l});
+ const m={nous:"Le lieu était déjà à nous.",protege:"La forteresse était protégée.",ferme:"La fenêtre du palais était fermée.",invul:"L’occupant était encore invulnérable."}[etat];
+ if(!o.committed||m){res.annule=1;res.txt.push(m||"Attaque impossible.");return}
+ res.perte=Math.min(.2,.15*D/(D+F||1));res.txt.push("Défense : "+fmt(D),"Dégâts : "+fmt(deg),"PV restants : "+fmt(reste)+" / "+fmt(pvM(c)));
+ if(etat=="pris"){res.gagne=1;res.butin=c.i;res.txt.push("La place est à votre alliance.");if(c.k=="fort")await fbdb.ref("monde/zone").transaction(z=>z||{t:maintenant(),a});}
+ if(etat=="entre"){res.gagne=1;res.txt.push("Entrée dans le palais : 5 min d’invulnérabilité puis 45 min à tenir. Envoyez une garnison !")}}
+function rallyeJoueur(r,c,parts,res){const u=r.key.slice(1),a=AUTRES[u];if(!a||Math.hypot(a.x-c.x,a.y-c.y)>1){res.annule=1;res.txt.push("La ville n’est plus là.");return}
+ if(a.sh>maintenant()){res.annule=1;res.txt.push("La ville est protégée.");return}
+ const tr={},pm={};for(const p of parts){const t=JSON.parse(p.tr),m=JSON.parse(p.mt);for(const id in t)t[id].forEach((n,x)=>{tr[id]=tr[id]||[0,0,0,0,0];tr[id][x]+=n;pm[id]=pm[id]||[0,0];pm[id][0]+=n*(+m[id]||1);pm[id][1]+=n})}
+ const mult=t=>pm[t]?.[1]?pm[t][0]/pm[t][1]:1,d=defense(u),A1=armee(tr,maForm(),mult),D1=armee(d.tr,d.f,t=>d.mt[t]*(1+d.hb)),k=combat(A1,D1,"plaine");
+ const n0={},p0={};for(const x of A1){const q=x.t+x.r;n0[q]=(n0[q]||0)+x.n0;p0[q]=(p0[q]||0)+x.n0-x.n}res.perte={};for(const q in n0)res.perte[q]=p0[q]/n0[q];
+ const pd={},eux=lignesP(D1,0).map(l=>{(pd[l.type]=pd[l.type]||[0,0,0,0,0])[l.i]=l.p;return l}),b={};
+ if(k.win){let porte=0;for(const t in tr)tr[t].forEach((n,x)=>porte+=n*LOAD[x]);const veut=PILLABLE.reduce((s,x)=>s+d.r[x]*PILLAGE,0),q=veut?Math.min(1,porte/veut):0;PILLABLE.forEach(x=>b[x]=Math.floor(d.r[x]*PILLAGE*q));res.gagne=1;res.pillage=Object.fromEntries(PILLABLE.map(x=>[x,Math.floor(b[x]/parts.length)]))}
+ res.txt.push("Butin partagé : "+(PILLABLE.filter(x=>b[x]).map(x=>RI[x]+" "+fmt(b[x])).join(" · ")||"rien"),k.tours+" tours · facteur tactique ×"+k.fa+" contre ×"+k.fd);
+ const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6),moiCamp={nom:nomAl(monAl()),troupes:lignesU(A1),cmd:[],stats:[],puiss:puissDe(tr),force:r.parts?Math.round(parts.reduce((s,p)=>s+p.f,0)):0};
+ const envoi={de:compte.uid,n:r.n,w:k.win?1:0,p:pd,b,att:moiCamp,fa:k.fa,fd:k.fd,tours:k.tours,dc:d.cmd};(PEND[u]=PEND[u]||{})[id]=envoi;fbdb.ref("inbox/"+u+"/"+id).set(envoi).catch(echec)}
+/* chaque participant récupère ses troupes, ses pertes et sa récompense */
+function majRallyes(){if(!compte||coupe||!ALS_PRET)return;const a=monAl(),R=ALS[a]?.rallyes||{};let chg=false;
+ for(const[rid,p]of Object.entries(RPT())){const r=R[rid];if(r&&!r.res)continue;
+  if(!r){rendre(p);delete RPT()[rid];chg=true;continue}
+  if(!r.parts?.[moi()])continue;const res=r.res,pert=res.annule?{bl:0,morts:0}:perdre(p.tr,res.perte);
+  const l=Object.values(res.txt||{}).map(texteSur);if(!res.annule)l.push("Tes blessés : "+fmt(pert.bl),"Tes morts : "+fmt(pert.morts));
+  if(res.butin!=null&&LIEUX[res.butin]){const g=butin(cible("l"+res.butin));grant(g);l.push("Butin : "+NOMS_BUTIN(g))}if(res.pillage)grant(Object.fromEntries(PILLABLE.map(k=>[k,Math.max(0,+res.pillage[k]||0)])));
+  if(res.gagne)evPts("conq",1000);rendre(p);delete RPT()[rid];chg=true;mail("combat",(res.annule?"Rallye annulé":res.gagne?"Victoire du rallye":"Rallye")+" — "+texteSur(r.nom),l);
+  const autres=Object.keys(r.parts).filter(u=>u!=moi());fbdb.ref("alliances/"+a+"/rallyes/"+rid+(autres.length?"/parts/"+moi():"")).set(null).catch(()=>{})}
+ /* rallyes oubliés depuis une semaine */
+ for(const[rid,r]of Object.entries(R))if(r.res&&maintenant()-r.res.t>7*J)fbdb.ref("alliances/"+a+"/rallyes/"+rid).set(null).catch(()=>{});
+ if(chg){save();publier();render()}}
+function listeRallyes(){const n=maintenant(),l=rallyes().filter(([,r])=>!r.res);if(!l.length)return`<p class="mu">Aucun rallye. Touche une cible sur la carte pour en ouvrir un.</p>`;
+ return l.map(([rid,r])=>{const i=rid.replace(/[^\w-]/g,""),dedans=!!r.parts?.[moi()];
+  return `<div class="cd"><div class="row"><span><b>${texteSur(r.nom)}</b><br><small class="mu">par ${propre(r.n)} · ${Object.values(r.parts||{}).length} joueur(s)${r.bots?" + "+Object.keys(r.bots).length+" bot(s)":""} · force ${fmt(Object.values(r.parts||{}).reduce((s,p)=>s+p.f,0)+Object.values(r.bots||{}).reduce((s,p)=>s+p.f,0))}</small><br><small>${n<r.dep?"Rassemblement : "+hms((r.dep-n)/1000):"En route : "+hms((r.arr-n)/1000)}</small></span><span>${dedans?"✅ Tu y es":n<r.dep?bt(`composerM('join','${texteSur(r.key)}','${i}')`,"Rejoindre"):""} ${r.de==moi()&&n<r.dep?bt(`annulerRallye('${i}')`,"Annuler","s"):""}</span></div></div>`}).join("")}
+const guerreL=V.al_guerre;V.al_guerre=function(){const a=S.al&&A();if(!a?.en)return guerreL();
+ const gg=Object.entries(GARN()).map(([k,g])=>`<div class="cd row"><span>${k=="trone"?"Kael-Vorn":LIEUX[+k.slice(1)].n}<br><small class="mu">force ${fmt(g.f)}</small></span>${bt(`rappeler('${k}')`,"Rappeler","s")}</div>`).join("");
+ return `<div class="ql">RALLYES</div>${listeRallyes()}`+(gg?`<div class="ql">MES GARNISONS</div>${gg}`:"")+`<div class="zb wrap">${bt("suivant('ville')","Villes")}${bt("suivant('cap')","Capitales")}${bt("suivant('fort')","Forteresses")}${bt("suivant('palais')","Palais")}</div>`+bt("view='trone';render()","👑 Trônes et calendrier","o")+`<div class="ql">DIPLOMATIE ${peut(3)?"":"(Général ou Chef)"}</div>${diploHtml()}`};
+
+/* ---------- fiches sur la carte ---------- */
+const ficheSolo=fiche;fiche=function(){const c=cible(MSEL);if(!EN_LIGNE||!c||!["ville","cap","fort","palais","trone"].includes(c.k))return ficheSolo();
+ if(c.k=="trone")return`<div class="box" id="kvp">${panneauTrone()}</div>`;
+ const i=c.i,L=lieu(i),a=maitre(i),r=(x,y)=>`<div class="br"><span>${x}</span><b>${y}</b></div>`,max=pvM(c),pv=Math.round(Math.min(max,(L.pv??max)+max*(maintenant()-(L.pt||maintenant()))/36e6)),tn=tenant(i),gar=Object.values(L.gar||{}).filter(g=>g.al==tn),b=blocageM(c),d=wdist(c);
+ let h=`<div class="box"><div class="row"><b class="big2">${c.n}</b><span class="mu">X : ${c.x} Y : ${c.y}</span></div>`+r("Détenteur",a?nomAl(a)+(a==monAl()?" (nous)":""):"Garnison neutre");
+ if(L.occ)h+=r("Occupé par",nomAl(L.occ))+r(maintenant()<L.occT+3e5?"Invulnérable":"À tenir encore",hms((maintenant()<L.occT+3e5?L.occT+3e5-maintenant():L.occT+3e6-maintenant())/1000));
+ if(d>=0)h+=r("Distance",d+" cases");
+ if(estVille(c)){const t=BTER[niv(c)-1],m=c.k=="cap"?1.5:1;h+=r("Niveau",niv(c))+r("Bonus sur son territoire",`marche +${t[0]*m} % · récolte +${t[1]*m} % · rallye +${t[2]*m} %`)+r("Coffre d’alliance / h",fmt(REVENU_BASE*t[3]*(c.k=="cap"?2:1))+" de chaque")}
+ if(c.k=="fort")h+=r("Forteresses",etatOuverture("fort"))+(L.ferme>maintenant()?r("Protégée jusqu’au",dateTxt(L.ferme)):"");
+ if(c.k=="palais")h+=r("Fenêtre",etatOuverture("palais"));
+ h+=r("PV",fmt(pv)+" / "+fmt(max));
+ if(gar.length)h+=r("Garnison",gar.map(g=>propre(g.n)+" "+fmt(g.f)).join(", "));
+ if(tn&&tn==monAl()){h+=`<button onclick="composerM('gar','${c.key}')">🛡️ Envoyer une garnison</button>`;if(GARN()["l"+i])h+=`<button class="s" onclick="rappeler('l${i}')">Rappeler mes troupes</button>`}
+ else{if(b)h+=`<p class="mu">${b}</p>`;h+=`<button ${b?"disabled":""} onclick="composerM('rally','${c.key}')">📣 Ouvrir un rallye</button>`;if(a&&a!=monAl()&&monAl()&&relAl(a)!="guerre")h+=`<button class="s" onclick="view='al_guerre';render()">Voir la diplomatie</button>`}
+ return h+`<button class="o" onclick="voirCible('${c.key}')">Voir</button></div>`};
+const ficheJoueurSeul=ficheJoueur;ficheJoueur=function(u){ficheJoueurSeul(u);const a=AUTRES[u];if(!a||!monAl()||ALS[monAl()]?.membres?.[u])return;const x=$("#md .row");if(!x||a.sh>maintenant())return;
+ (S.jc=S.jc||{})[u]={x:a.x,y:a.y,n:a.n,f:a.f};x.insertAdjacentHTML("beforeend",`<button class="s" onclick="composerM('rally','j${u.replace(/[^\w-]/g,"")}')">📣 Rallye</button>`)};
+
+/* ---------- Kael-Vorn (partagé) ---------- */
+const PHT={melee:"1 · Mêlée des Seigneurs",prep:"2 · Préparation",def:"2 · Défense du trône",fini:"Terminé"};
+/* fait avancer la bataille jusqu’à l’instant « now » (mêmes règles pour tout le monde) */
+function pasTrone(t,now){if(!t||!["melee","prep","def"].includes(t.ph))return t;
+ for(let g=0;g<50&&t.maj<now&&["melee","prep","def"].includes(t.ph);g++){
+  let lim=Math.min(now,t.fin);
+  if(t.ph=="melee"&&t.t+6e5>t.maj)lim=Math.min(lim,t.t+6e5);if(t.ph=="prep")lim=Math.min(lim,t.t+6e5);
+  if(t.ph=="def"&&t.occ){lim=Math.min(lim,t.maj+(t.occ.al==t.def?36e5-(t.tot||0):6e5-(t.suite||0)))}
+  const d=Math.max(0,lim-t.maj),o=t.occ;t.maj=lim;
+  if(t.ph=="melee"){if(o){t.cum=t.cum||{};const e=t.cum[o.u]||{s:0,n:o.n,al:o.al,c:o.c};e.s+=d;t.cum[o.u]=e}
+   if(lim>=t.t+6e5){const e=Object.entries(t.cum||{}).sort((a,b)=>b[1].s-a[1].s)[0];if(e){t.chal={u:e[0],n:e[1].n,c:e[1].c};t.def=e[1].al;t.ph="prep";t.t=lim;
+      if(!t.occ||t.occ.al!=t.def){t.occ={u:e[0],n:e[1].n,al:e[1].al,c:e[1].c};for(const[u,x]of Object.entries(t.gar||{}))if(x.al!=t.def)delete t.gar[u]}}}}
+  else if(t.ph=="prep"){if(lim>=t.t+6e5){t.ph="def";t.tot=0;t.suite=0;t.perso=0}}
+  else{if(o&&o.al==t.def){t.tot=(t.tot||0)+d;t.suite=0;if(t.gar?.[t.chal.u])t.perso=(t.perso||0)+d}
+   else if(o){t.suite=(t.suite||0)+d;if(t.suite>=6e5){t.bans=t.bans||{};t.bans[t.def]=1;t.def=o.al;t.chal={u:o.u,n:o.n,c:o.c};t.ph="prep";t.t=lim;t.tot=t.suite=t.perso=0}}
+   if(t.ph=="def"&&t.tot>=36e5){if((t.perso||0)<6e5){t.tot=0;t.perso=0}else{t.lord={u:t.chal.u,n:t.chal.n,c:t.chal.c,al:t.def};t.ph="fini"}}}
+  if(t.ph!="fini"&&t.maj>=t.fin){t.ph="fini"}
+  if(t.ph=="fini"){delete t.gar;delete t.occ}
+  if(d==0&&lim>=now)break}
+ return t}
+const txTrone=fn=>fbdb.ref("monde/trone").transaction(t=>{const n=maintenant();t=pasTrone(t,n);return fn?fn(t,n):t});
+function majTrone(){if(!MONDE_PRET||!compte||coupe)return;const f=fenetre("trone"),t=MONDE.trone,enCours=t&&["melee","prep","def"].includes(t.ph);
+ if(f&&(!t||t.ev!=f.debut)&&!enCours){fbdb.ref("monde/trone").transaction(x=>x&&x.ev==f.debut?x:{ev:f.debut,ph:"melee",t:maintenant(),maj:maintenant(),fin:f.fin,lord:x?.lord||null}).catch(()=>{});return}
+ if(enCours&&maintenant()-TRO_T>10000){TRO_T=maintenant();txTrone().catch(()=>{})}}
+function arriveTrone(p){const a=monAl()||"u:"+moi();let msg="",ok=false,perte=0;
+ txTrone((t,n)=>{msg="";ok=false;perte=0;if(!t||!["melee","prep","def"].includes(t.ph)){msg="La bataille est terminée.";return t}
+  if(t.bans?.[a]){msg="Ton alliance est bannie jusqu’à la fin.";return t}
+  const garde=()=>{(t.gar=t.gar||{})[moi()]={al:a,n:compte.pseudo,f:p.f+(t.gar?.[moi()]?.f||0)};ok=true};
+  if(t.occ&&t.occ.al==a){garde();msg="Renfort arrivé.";return t}
+  if(t.ph=="prep"){msg="Le trône est protégé pendant la préparation.";return t}
+  const D=Object.values(t.gar||{}).reduce((s,g)=>s+g.f,0);
+  if(p.f>D){perte=Math.min(.4,.3*D/p.f);t.gar={};p.f=Math.round(p.f*(1-perte));garde();t.occ={u:moi(),n:compte.pseudo,al:a,c:civ()};t.suite=0;msg="Tu prends le trône !"}
+  else{perte=.35;for(const g of Object.values(t.gar||{}))g.f=Math.round(g.f*(1-.8*p.f/D));msg="Assaut repoussé."}
+  return t}).then(r=>{if(!r.committed){msg="La bataille est terminée.";ok=false;perte=0}const x=perte?perdre(p.tr,perte):{bl:0,morts:0};mail("combat","Kael-Vorn — "+msg,["Blessés : "+fmt(x.bl),"Morts : "+fmt(x.morts)]);toast(msg);
+   if(ok){const g=GARN().trone;if(g){for(const id in p.tr){g.tr[id]=g.tr[id]||[0,0,0,0,0];p.tr[id].forEach((n,k)=>g.tr[id][k]+=n)}g.f+=p.f;g.h=p.h}else GARN().trone=p;save();render()}else retourner(p)}).catch(()=>{echec();retourner(p)})}
+function envoyerTrone(){if(!fenetre("trone")&&!["melee","prep","def"].includes(MONDE.trone?.ph))return toast("Trône fermé.");if(wdist(cible("l"+ITR))<0)return toast("Inaccessible : la Zone des Cendres est fermée.");composerM("trone","l"+ITR)}
+function panneauTrone(){const t=MONDE.trone,n=maintenant(),lig2=(x,y)=>`<div class="br"><span>${x}</span><b>${y}</b></div>`,enCours=t&&["melee","prep","def"].includes(t.ph);
+ let h=`<b class="big2">Kael-Vorn</b>`+lig2("Seigneur d’Aethon",t?.lord?propre(t.lord.n)+" ["+nomAl(t.lord.al)+"]":"Trône vacant")+lig2("Fenêtre",etatOuverture("trone"));
+ if(enCours){h+=lig2("Phase",PHT[t.ph]);if(t.ph!="def")h+=lig2("Temps restant",hms(Math.max(0,t.t+6e5-n)/1000));h+=lig2("Sur le trône",t.occ?propre(t.occ.n)+" ["+nomAl(t.occ.al)+"]":"Personne")+lig2("Garnison",fmt(Object.values(t.gar||{}).reduce((s,g)=>s+g.f,0)));
+  if(t.ph=="melee")h+=Object.values(t.cum||{}).sort((a,b)=>b.s-a.s).slice(0,4).map(e=>lig2(propre(e.n),hms(e.s/1000))).join("");
+  else h+=lig2("Challenger",propre(t.chal?.n))+lig2("Tenu (1 h)",hms((t.tot||0)/1000))+lig2("Contestation (10 min)",hms((t.suite||0)/1000))+lig2("Présence du Challenger (10 min)",hms((t.perso||0)/1000));
+  h+=`<button onclick="envoyerTrone()">⚔️ Envoyer une armée</button>`+(GARN().trone?`<button class="s" onclick="rappeler('trone')">Rappeler mes troupes</button>`:"")}
+ return h+`<button class="s" onclick="teleporter()">${presTrone()?"🌀 Revenir chez moi":"🌀 Téléporter ma ville au trône"}</button>`}
+const troneSolo=V.trone;V.trone=function(){if(!EN_LIGNE)return troneSolo();const r=(x,y)=>`<div class="br"><span>${x}</span><b>${y}</b></div>`;
+ let h=`<div class="box" id="kvp">${panneauTrone()}</div><h3>Calendrier</h3><div class="box">${r("Serveur ouvert le",admin().debut?new Date(admin().debut).toLocaleDateString("fr-FR"):"pas encore")}${r("Forteresses (semaine 6)",etatOuverture("fort"))}${r("Palais (dès semaine 7, "+JOUR_FEN.palais.n+")",etatOuverture("palais"))}${r("Kael-Vorn (dès semaine 8, "+JOUR_FEN.trone.n+")",etatOuverture("trone"))}${r("Zone des Cendres",zoneATous()?"ouverte à tous":MONDE.zone?"réservée aux forteresses jusqu’au "+dateTxt(MONDE.zone.t+AVANCE_FORT):"fermée")}</div><h3>Les 4 palais</h3>`;
+ LIEUX.forEach((l,i)=>{if(l.k!="palais")return;h+=`<div class="cd" onclick="voirCible('l${i}')"><b>${l.n}</b> <span>${nomAl(maitre(i))}</span><br><small class="mu">${PALB[l.civ][l.civ==civ()?3:2]}</small></div>`});
+ return h+`<p class="mu">La Cour, les Paroles et les Épreuves arriveront plus tard.</p>`};
+/* un palais tenu 45 minutes change de mains */
+function majPalais(){if(!MONDE_PRET||!compte||coupe)return;for(const[k,l]of Object.entries(MONDE.lieux||{})){if(!l.occ)continue;const n=maintenant(),gagne=l.occT+3e6<=Math.min(n,l.occFin);
+  if(gagne||n>l.occFin)fbdb.ref("monde/lieux/"+k).transaction(x=>{if(!x||!x.occ)return x;if(x.occT+3e6<=Math.min(maintenant(),x.occFin)){x.a=x.occ;if(x.gar)for(const[u,g]of Object.entries(x.gar))if(g.al!=x.a)delete x.gar[u]}else if(maintenant()<=x.occFin)return x;else delete x.gar;delete x.occ;delete x.occT;delete x.occFin;return x}).catch(()=>{})}}
+
+/* ---------- page Admin (compte « tuy ») ---------- */
+const adm=(k,v)=>fbdb.ref("monde/admin/"+k).set(v).then(()=>toast("Enregistré")).catch(()=>toast("⚠️ Refusé : règles Firebase à jour ?"));
+function admDate(k){const v=$("#ad_"+k)?.value,t=v?new Date(v).getTime():0;if(!t)return toast("Choisis d’abord un jour et une heure.");document.activeElement?.blur();adm(k,t)}
+function admOuvrir(k){adm(k,maintenant())}
+function admRaz(){if(!confirm("Remettre le monde à zéro ? Toutes les villes, forteresses, palais et le Trône redeviennent neutres."))return;Promise.all(["admin/fort","admin/palais","admin/trone","lieux","zone","trone","rel"].map(k=>fbdb.ref("monde/"+k).set(null))).then(()=>toast("Monde remis à zéro")).catch(echec)}
+V.admin=function(){if(!estAdmin())return`<p class="mu">Réservé au compte admin.</p>`;const a=admin();
+ const champ=(k,t,aide)=>`<div class="box"><b>${t}</b><div class="mu">${etatOuverture(k)}${a[k]?" · réglage manuel : "+dateTxt(a[k]):""}<br>${aide}</div><div class="zb wrap">${bt(`admOuvrir('${k}')`,"Ouvrir maintenant")}${a[k]?bt(`adm('${k}',null)`,"Annuler mon réglage","s"):""}</div><div class="row"><input type="datetime-local" class="inp" id="ad_${k}">${bt(`admDate('${k}')`,"Programmer","s")}</div></div>`;
+ const bascule=(k,t,on)=>`<div class="cd row"><span>${t}<br><small class="mu">${on?"Activé":"Désactivé"}</small></span>${bt(k,on?"Désactiver":"Activer","s")}</div>`;
+ return `<div class="box"><b>Saison</b><div class="mu">${a.debut?"Serveur ouvert le "+new Date(a.debut).toLocaleDateString("fr-FR")+" (semaine "+(Math.floor((maintenant()-a.debut)/7/J)+1)+")":"Pas encore démarrée : rien ne s’ouvre tout seul."}</div><div class="zb wrap">${bt("adm('debut',maintenant())",a.debut?"Redémarrer aujourd’hui":"Démarrer la saison aujourd’hui")}</div><div class="row"><input type="datetime-local" class="inp" id="ad_debut">${bt("admDate('debut')","Autre date","s")}</div></div>`
+ +champ("fort","Forteresses","Calendrier : semaine 6.")+champ("palais","Palais","Calendrier : "+JOUR_FEN.palais.n+" dès la semaine 7. Un réglage manuel ajoute une ouverture de 2 h.")+champ("trone","Kael-Vorn","Calendrier : "+JOUR_FEN.trone.n+" dès la semaine 8. Un réglage manuel ajoute une ouverture de 4 h.")
+ +`<div class="ql">PHASE DE TEST</div>`+bascule(`adm('sansAvance',${!a.sansAvance})`,"Avance de 12 h de la forteresse",!a.sansAvance)+bascule(`adm('sansPrepa',${!a.sansPrepa})`,"Préparation de 12 h avant une guerre",!a.sansPrepa)+bascule(`adm('bots',${a.bots===false})`,"Bots en renfort dans les rallyes",a.bots!==false)
+ +`<div class="box"><b>Force des lieux</b><div class="mu">Actuelle : ${Math.round((a.diff||1)*100)} %</div><div class="zb">${[1,.3,.1,.02].map(x=>bt(`adm('diff',${x})`,x*100+" %",(a.diff||1)==x?"":"s")).join("")}</div></div>`+bt("admRaz()","🗑️ Remettre le monde à zéro","s")};
+const menuSansAdmin=V.plus;V.plus=function(){return(estAdmin()?`<button onclick="aller('admin')">🛠️ Page Admin</button>`:"")+menuSansAdmin()};
+TITRE.admin="Admin";
+
+/* ---------- synchronisation ---------- */
+function mesLieux(){if(!MONDE_PRET||!ALS_PRET)return;const a=monAl(),h={};if(a)LIEUX.forEach((l,i)=>{if(maitre(i)==a)h[i]=1});
+ const L=MONDE.trone?.lord;S.lord=L?(L.u==compte.uid?"moi":null):null;S.kv=null;S.sg={};S.ral=null;
+ if(JSON.stringify(h)!=JSON.stringify(S.held||{})){S.held=h;DK="";calcRS();save()}}
+function rafraichir(){terrVer++;mesLieux();if(["map","trone","admin","al_guerre","al_membres"].includes(view)&&!PT.size&&!document.activeElement?.matches?.("input,select")){render();if(view=="map")dessiner()}}
+const carteMonde=rejoindreCarte;rejoindreCarte=function(){carteMonde();
+ S.ral=null;S.sg={};S.kv=null;
+ fbdb.ref("monde").on("value",s=>{MONDE=s.val()||{};MONDE_PRET=true;rafraichir();majGarnisons()});
+ fbdb.ref("alliances").on("value",s=>{ALS=s.val()||{};ALS_PRET=true;if(monAl())majMoiAl();rafraichir();majRallyes()});
+ let n=0;setInterval(()=>{if(coupe)return;n++;mesLieux();majRallyes();majGarnisons();majTrone();majBandeau();
+  if(n%3==0){resoudreRallyes();majPalais()}if(n%20==0){envoyerXP()}if(n%60==5)revenusTerritoire();
+  if(view=="al_guerre"&&!document.activeElement?.matches?.("input,select"))render();
+  const k=$("#kvp");if(k&&EN_LIGNE){const h=panneauTrone();if(k._h!=h)k.innerHTML=k._h=h}},1000)};
+/* bandeau : rallye à rejoindre, bataille du trône */
+function majBandeau(){if(!EN_LIGNE)return;let e=$("#bd2");if(!e){e=document.createElement("div");e.id="bd2";e.style.cssText="position:fixed;left:8px;right:8px;bottom:calc(68px + env(safe-area-inset-bottom,0px));z-index:18;background:#8a1f1a;color:#fff;border-radius:12px;padding:8px 12px";document.body.appendChild(e)}
+ const n=maintenant(),L=[];rallyes().forEach(([,r])=>{if(!r.res&&n<r.dep&&!r.parts?.[moi()])L.push(`<div onclick="aller('al_guerre')">📣 Rallye de ${propre(r.n)} sur ${texteSur(r.nom)} · ${hms((r.dep-n)/1000)} ›</div>`)});
+ if(["melee","prep","def"].includes(MONDE.trone?.ph))L.push(`<div onclick="aller('trone')">⚔️ Bataille de Kael-Vorn en cours ›</div>`);
+ const h=view=="al_guerre"||view=="trone"?"":L.join("");if(e._h!=h)e.innerHTML=e._h=h;e.style.display=h?"block":"none";if(h)document.documentElement.style.setProperty("--al",e.offsetHeight+"px");else if($("#alerte")?.style.display!="block")document.documentElement.style.setProperty("--al","0px")}
 
 </script></body></html>
