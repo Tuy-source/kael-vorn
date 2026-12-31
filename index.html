@@ -860,14 +860,15 @@ const polaire=(a,r)=>[CX+Math.cos(a*Math.PI/180)*EA*r,CY+Math.sin(a*Math.PI/180)
 })();
 const DEPARTS={valdrak:{x:118,y:7},sylvara:{x:262,y:40},khadar:{x:150,y:158},maerak:{x:35,y:86}};
 let HOME=DEPARTS.valdrak,WT=[];
-/* 40 cases autour de la ville (provisoire : la vraie répartition viendra à l’étape 3) */
-function peupler(){const h=DEPARTS[civ()]||DEPARTS.valdrak;if(WT.length&&h==HOME)return;HOME=h;MC={...h};
- let s=12345;const r=()=>(s=(s*1103515245+12345)&0x7fffffff)/0x7fffffff,ty=["bois","pierre","nourriture","fer","cristaux","monstre","joueur"],pris={[h.x+","+h.y]:1};WT=[];
- for(let k=0;WT.length<40&&k<5000;k++){const x=h.x+Math.round((r()-.5)*44),y=h.y+Math.round((r()-.5)*30);if(pris[x+","+y]||x<0||y<0||x>=CW||y>=CH||![0,1,2,3,12].includes(tAt(x,y)))continue;pris[x+","+y]=1;
+const DEPART_FIXE=JSON.parse(JSON.stringify(DEPARTS)); // points de départ d’origine
+/* ressources et monstres : les mêmes pour tout le monde (générés autour des 4 départs, pas autour de « ma » ville) */
+function peupler(){const h=DEPARTS[civ()]||DEPARTS.valdrak;if(h!=HOME){HOME=h;MC={...h}}if(WT.length)return;
+ let s=12345;const r=()=>(s=(s*1103515245+12345)&0x7fffffff)/0x7fffffff,ty=["bois","pierre","nourriture","fer","cristaux","monstre","joueur"],pris={},departs=Object.values(DEPART_FIXE);
+ departs.forEach(d=>pris[d.x+","+d.y]=1);
+ for(const d of departs)for(let k=0,f=0;f<40&&k<5000;k++){const x=d.x+Math.round((r()-.5)*44),y=d.y+Math.round((r()-.5)*30);if(pris[x+","+y]||x<0||y<0||x>=CW||y>=CH||![0,1,2,3,12].includes(tAt(x,y)))continue;pris[x+","+y]=1;f++;
   WT.push({id:WT.length,t:ty[Math.floor(r()*ty.length)],l:1+Math.floor(r()*3),x,y})}
- /* le reste du monde : plus on approche du centre, plus le niveau monte */
  s=999;const tm=["bois","pierre","nourriture","fer","bois","pierre","nourriture","fer","monstre","monstre"];
- for(let k=0,f=0;f<900&&k<30000;k++){const x=r()*CW|0,y=r()*CH|0,t=tAt(x,y);if(![0,1,2,3,4,12].includes(t)||!ACC[y*CW+x]||pris[x+","+y]||Math.hypot(x-h.x,y-h.y)<26)continue;pris[x+","+y]=1;f++;
+ for(let k=0,f=0;f<900&&k<30000;k++){const x=r()*CW|0,y=r()*CH|0,t=tAt(x,y);if(![0,1,2,3,4,12].includes(t)||!ACC[y*CW+x]||pris[x+","+y]||departs.some(d=>Math.hypot(x-d.x,y-d.y)<26))continue;pris[x+","+y]=1;f++;
   const d=rz(x,y),z=t==4,ty2=z&&f%9==0?"cristaux":tm[Math.floor(r()*tm.length)],m=ty2=="monstre";
   WT.push({id:WT.length,t:ty2,l:z?(m?(d<.4?9:d<.7?7:5):d<.55?6:5):d<1.3?4:d<1.6?3:d<1.9?2:1,x,y})}}
 const WN={bois:"Forêt",pierre:"Carrière",nourriture:"Champs",fer:"Gisement de fer",cristaux:"Cristaux",monstre:"Monstre",joueur:"Joueur"},LOAD=[10,20,40,80,160];
@@ -1841,7 +1842,7 @@ async function charger(u){ecran(`<p id="cxm">Chargement de ta ville…</p>`);
  const moi=Math.random().toString(36).slice(2),ref=fbdb.ref("sessions/"+u.uid);
  try{await ref.set(moi)}catch(e){return ecran(`<p>La base refuse l’écriture : vérifie les règles.</p><button onclick="location.reload()">Réessayer</button>`)}
  ref.on("value",s=>{if(s.val()&&s.val()!=moi){coupe=true;ecran(`<p>Ta partie vient d’être ouverte sur un autre appareil.</p><button onclick="location.reload()">Reprendre ici</button>`)}});
- $("#cx").style.display="none";lancerJeu();sauverEnLigne();
+ await rejoindreCarte();$("#cx").style.display="none";lancerJeu();sauverEnLigne();
  setInterval(sauverEnLigne,30000);
  document.addEventListener("visibilitychange",()=>{if(document.hidden)sauverEnLigne()})}
 async function sauverEnLigne(){if(!compte||coupe)return;save();
@@ -1883,5 +1884,52 @@ new MutationObserver(()=>habiller(document.body)).observe(document.body,{childLi
 /* mode test réservé à l’admin (voir 00-config.js) */
 const boutiqueAvecTest=V.shop;V.shop=function(){if(testOK())return boutiqueAvecTest();if(SHT==4||tab=="test"){SHT=0;tab="packs"}
  return boutiqueAvecTest().replace(/<button[^>]*>(🧪 )?Test<\/button>/g,"")};
+
+/* ===== CARTE COMMUNE : villes et marches des autres joueurs, en direct ===== */
+let AUTRES={},decalage=0,derniereSig="",dernierEnvoi=0,carteErreur=false;
+const maintenant=()=>Date.now()+decalage;
+const propre=s=>String(s||"").replace(/[^a-z0-9_-]/gi,"").slice(0,16);
+/* chaque joueur a son propre emplacement près du départ de sa civilisation */
+placer=function(){if(!S||!DEPARTS[civ()])return;const p=S.place&&S.place.civ==civ()?S.place:DEPART_FIXE[civ()],d=S.tp||p;DEPARTS[civ()].x=d.x;DEPARTS[civ()].y=d.y};
+function choisirPlace(){const c=civ(),o=DEPART_FIXE[c],autres=Object.values(AUTRES);
+ const libre=(x,y)=>[0,1,2,3,12].includes(tAt(x,y))&&ACC[y*CW+x]&&!LIEUX.some(l=>Math.hypot(l.x-x,l.y-y)<l.c/2+2)&&!WT.some(t=>Math.abs(t.x-x)<2&&Math.abs(t.y-y)<2)&&!autres.some(a=>Math.hypot(a.x-x,a.y-y)<4);
+ const p=S.place;if(p&&p.civ==c&&!Object.entries(AUTRES).some(([u,a])=>Math.hypot(a.x-p.x,a.y-p.y)<3&&compte.uid>u))return;
+ for(let r=0;r<60;r++){const bords=[];for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++)if(Math.max(Math.abs(dx),Math.abs(dy))==r&&libre(o.x+dx,o.y+dy))bords.push({x:o.x+dx,y:o.y+dy});
+  if(bords.length){S.place={civ:c,...bords[Math.random()*bords.length|0]};return}}}
+/* marche → horaires absolus : les autres voient tout le trajet même si mon téléphone est en veille */
+function horaires(m){const k=1000/(S.mult||1),n=maintenant(),reste=m.left*k,aller=m.trajet*k,combat=COMBAT*k;
+ const arr=m.phase=="rass"?n+reste+aller:m.phase=="aller"?n+reste:m.phase=="combat"?n+reste-combat:n+reste-aller-combat;
+ return{dep:Math.round(arr-aller),arr:Math.round(arr),rep:Math.round(arr+combat),fin:Math.round(arr+combat+aller),ral:m.rally?1:0,p:m.p.join(",")}}
+async function publier(){if(!compte||coupe)return;
+ const sig=JSON.stringify([HOME.x,HOME.y,civ(),castle(),Math.round(power()),S.mult,ARM().map(m=>[m.cible,m.phase=="rass",m.phase=="retour"])]);
+ if(sig==derniereSig&&Date.now()-dernierEnvoi<30000)return;derniereSig=sig;dernierEnvoi=Date.now();
+ try{await fbdb.ref("public/"+compte.uid).set({n:compte.pseudo,c:civ(),x:HOME.x,y:HOME.y,l:castle(),f:Math.round(power()),vu:maintenant(),m:ARM().filter(m=>m.p.length).map(horaires)});carteErreur=false}
+ catch(e){carteErreur=true;derniereSig=""}}
+function recevoir(v){AUTRES={};for(const[u,a]of Object.entries(v||{})){if(u==compte.uid||!a||!DEPART_FIXE[a.c])continue;
+ AUTRES[u]={n:propre(a.n),c:a.c,x:+a.x,y:+a.y,l:+a.l||1,f:+a.f||0,vu:+a.vu||0,m:Object.values(a.m||{}).map(m=>({dep:+m.dep,arr:+m.arr,rep:+m.rep,fin:+m.fin,ral:m.ral,p:String(m.p).split(",").map(Number).filter(k=>k>=0&&k<CW*CH)}))}}}
+async function rejoindreCarte(){fbdb.ref(".info/serverTimeOffset").on("value",s=>decalage=+s.val()||0);
+ const ref=fbdb.ref("public");
+ try{recevoir((await ref.once("value")).val())}catch(e){carteErreur=true}
+ peupler();choisirPlace();placer();MC={x:HOME.x,y:HOME.y};DK="";
+ ref.on("value",s=>{recevoir(s.val());if(view=="map"&&!PT.size)dessiner()});
+ setTimeout(publier,0);setInterval(publier,1000)}
+/* dessin */
+const enLigneJ=a=>maintenant()-a.vu<90000;
+const lieuxSeuls=dessinerLieux;dessinerLieux=function(g,X,Y,W,H,texte){lieuxSeuls(g,X,Y,W,H,texte);const n=maintenant(),t=Math.max(30,2.4*ZM);
+ for(const a of Object.values(AUTRES)){const img=sprite("jr"+a.c,()=>place(a.c,3)),px=X(a.x+.5),py=Y(a.y+.5);
+  if(img.complete)g.drawImage(img,px-t/2,py-t*.65,t,t);texte((enLigneJ(a)?"🟢 ":"")+a.n,a.x+.5,a.y+.5+(t*.35+9)/ZM);
+  for(const m of a.m){const p=m.p;if(!p.length||n>m.fin)continue;
+   const f=n<m.dep?0:n<m.arr?(n-m.dep)/(m.arr-m.dep):n<m.rep?1:1-(n-m.rep)/(m.fin-m.rep),v=Math.max(0,Math.min(1,f))*(p.length-1),i=v|0,u=v-i,A=p[i],B=p[Math.min(p.length-1,i+1)],x=A%CW+(B%CW-A%CW)*u+.5,y=(A/CW|0)+((B/CW|0)-(A/CW|0))*u+.5;
+   g.setLineDash([4,6]);g.strokeStyle="#e08bff";g.lineWidth=2;g.beginPath();p.forEach((k,j)=>g[j?"lineTo":"moveTo"](X(k%CW+.5),Y((k/CW|0)+.5)));g.stroke();g.setLineDash([]);
+   g.beginPath();g.arc(X(x),Y(y),12,0,7);g.fillStyle=m.ral?"#b23a30":"#8b3fc4";g.fill();g.strokeStyle="#fff";g.stroke();g.fillStyle="#fff";g.fillText(n>=m.arr&&n<m.rep?"💥":"⚔️",X(x),Y(y));texte(a.n,x,y-22/ZM)}}};
+setInterval(()=>{if(view=="map"&&!PT.size&&Object.values(AUTRES).some(a=>a.m.some(m=>m.fin>maintenant())))dessiner()},200);
+/* toucher la ville d’un joueur */
+const infoJ=a=>`${a.n} · Château ${a.l} · puissance ${fmt(a.f)} · ${enLigneJ(a)?"en ligne":"absent"}`;
+const choisirSeul=choisir;choisir=function(px,py){const x=MC.x+(px-CV.clientWidth/2)/ZM,y=MC.y+(py-CV.clientHeight/2)/ZM,a=Object.values(AUTRES).find(a=>Math.hypot(a.x+.5-x,a.y+.5-y)<=Math.max(1.5,18/ZM));
+ if(a)return toast(infoJ(a));choisirSeul(px,py)};
+function voirJoueur(u){const a=u?AUTRES[u]:HOME;if(!a)return;view="map";MSEL=CASE=null;render();MC={x:a.x+.5,y:a.y+.5};ZM=14;dessiner()}
+const menuSansJoueurs=V.plus;V.plus=function(){if(!compte)return menuSansJoueurs();
+ const l=Object.entries(AUTRES).map(([u,a])=>`<div class="cd row"><div><b>${enLigneJ(a)?"🟢 ":""}${a.n}</b><br><span class="mu">Château ${a.l} · puissance ${fmt(a.f)}</span></div><button class="s" onclick="voirJoueur('${u.replace(/[^\w-]/g,"")}')">Voir</button></div>`).join("");
+ return menuSansJoueurs()+`<div class="ql">JOUEURS SUR LA CARTE</div>`+(carteErreur?`<p class="cd">⚠️ Carte commune bloquée : publie les nouvelles règles Firebase.</p>`:l||`<p class="mu">Personne d’autre pour l’instant.</p>`)};
 
 </script></body></html>
