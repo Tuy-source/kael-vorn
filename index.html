@@ -1835,14 +1835,16 @@ async function charger(u){ecran(`<p id="cxm">Chargement de ta ville…</p>`);
  catch(e){return ecran(`<p>Impossible de lire ta sauvegarde.</p><button onclick="location.reload()">Réessayer</button>`)} // ne jamais repartir de zéro : cela écraserait la partie en ligne
  KEY="kael-proto-v1:"+u.uid;
  let local=null;try{local=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+ await lireMonde();
  S=local&&local.b&&(!distant||local.t>distant.t)?local:distant;
  if(!S||!S.b)S=fresh();else advance(Math.max(0,Math.min((Date.now()-S.t)/1000,259200)));
  if(!testOK())S.mult=1;
+ if(!S.born)S.born=maintenant(); // début du bouclier de départ
  // un seul appareil à la fois, sinon les deux s’écrasent
  const moi=Math.random().toString(36).slice(2),ref=fbdb.ref("sessions/"+u.uid);
  try{await ref.set(moi)}catch(e){return ecran(`<p>La base refuse l’écriture : vérifie les règles.</p><button onclick="location.reload()">Réessayer</button>`)}
  ref.on("value",s=>{if(s.val()&&s.val()!=moi){coupe=true;ecran(`<p>Ta partie vient d’être ouverte sur un autre appareil.</p><button onclick="location.reload()">Reprendre ici</button>`)}});
- await rejoindreCarte();$("#cx").style.display="none";lancerJeu();sauverEnLigne();
+ rejoindreCarte();$("#cx").style.display="none";lancerJeu();encaisser();sauverEnLigne();
  setInterval(sauverEnLigne,30000);
  document.addEventListener("visibilitychange",()=>{if(document.hidden)sauverEnLigne()})}
 async function sauverEnLigne(){if(!compte||coupe)return;save();
@@ -1899,19 +1901,20 @@ function choisirPlace(){const c=civ(),o=DEPART_FIXE[c],autres=Object.values(AUTR
 /* marche → horaires absolus : les autres voient tout le trajet même si mon téléphone est en veille */
 function horaires(m){const k=1000/(S.mult||1),n=maintenant(),reste=m.left*k,aller=m.trajet*k,combat=COMBAT*k;
  const arr=m.phase=="rass"?n+reste+aller:m.phase=="aller"?n+reste:m.phase=="combat"?n+reste-combat:n+reste-aller-combat;
- return{dep:Math.round(arr-aller),arr:Math.round(arr),rep:Math.round(arr+combat),fin:Math.round(arr+combat+aller),ral:m.rally?1:0,p:m.p.join(",")}}
+ return{dep:Math.round(arr-aller),arr:Math.round(arr),rep:Math.round(arr+combat),fin:Math.round(arr+combat+aller),ral:m.rally?1:0,p:m.p.join(","),v:m.cible[0]=="j"?m.cible.slice(1):""}}
 async function publier(){if(!compte||coupe)return;
- const sig=JSON.stringify([HOME.x,HOME.y,civ(),castle(),Math.round(power()),S.mult,ARM().map(m=>[m.cible,m.phase=="rass",m.phase=="retour"])]);
+ const sig=JSON.stringify([HOME.x,HOME.y,civ(),castle(),Math.round(power()),S.mult,S.tr,S.wd,bouclier(),maForm(),ARM().map(m=>[m.cible,m.phase=="rass",m.phase=="retour"])]);
  if(sig==derniereSig&&Date.now()-dernierEnvoi<30000)return;derniereSig=sig;dernierEnvoi=Date.now();
- try{await fbdb.ref("public/"+compte.uid).set({n:compte.pseudo,c:civ(),x:HOME.x,y:HOME.y,l:castle(),f:Math.round(power()),vu:maintenant(),m:ARM().filter(m=>m.p.length).map(horaires)});carteErreur=false}
+ try{await fbdb.ref("public/"+compte.uid).set({n:compte.pseudo,c:civ(),x:HOME.x,y:HOME.y,l:castle(),f:Math.round(power()),vu:maintenant(),sh:bouclier(),d:instantane(),m:ARM().filter(m=>m.p.length).map(horaires)});carteErreur=false}
  catch(e){carteErreur=true;derniereSig=""}}
 function recevoir(v){AUTRES={};for(const[u,a]of Object.entries(v||{})){if(u==compte.uid||!a||!DEPART_FIXE[a.c])continue;
- AUTRES[u]={n:propre(a.n),c:a.c,x:+a.x,y:+a.y,l:+a.l||1,f:+a.f||0,vu:+a.vu||0,m:Object.values(a.m||{}).map(m=>({dep:+m.dep,arr:+m.arr,rep:+m.rep,fin:+m.fin,ral:m.ral,p:String(m.p).split(",").map(Number).filter(k=>k>=0&&k<CW*CH)}))}}}
-async function rejoindreCarte(){fbdb.ref(".info/serverTimeOffset").on("value",s=>decalage=+s.val()||0);
- const ref=fbdb.ref("public");
- try{recevoir((await ref.once("value")).val())}catch(e){carteErreur=true}
- peupler();choisirPlace();placer();MC={x:HOME.x,y:HOME.y};DK="";
- ref.on("value",s=>{recevoir(s.val());if(view=="map"&&!PT.size)dessiner()});
+ AUTRES[u]={n:propre(a.n),c:a.c,x:+a.x,y:+a.y,l:+a.l||1,f:+a.f||0,vu:+a.vu||0,sh:+a.sh||0,d:a.d,m:Object.values(a.m||{}).map(m=>({dep:+m.dep,arr:+m.arr,rep:+m.rep,fin:+m.fin,ral:m.ral,v:String(m.v||""),p:String(m.p).split(",").map(Number).filter(k=>k>=0&&k<CW*CH)}))}}}
+/* à lire AVANT de rattraper le temps passé : une marche peut arriver pendant ce rattrapage */
+async function lireMonde(){fbdb.ref(".info/serverTimeOffset").on("value",s=>decalage=+s.val()||0);
+ try{recevoir((await fbdb.ref("public").once("value")).val());PEND=(await fbdb.ref("inbox").once("value")).val()||{}}catch(e){carteErreur=true}}
+function rejoindreCarte(){peupler();choisirPlace();placer();MC={x:HOME.x,y:HOME.y};DK="";
+ fbdb.ref("public").on("value",s=>{recevoir(s.val());alerteAttaque();if(view=="map"&&!PT.size)dessiner()});
+ fbdb.ref("inbox").on("value",s=>{PEND=s.val()||{};encaisser()});
  setTimeout(publier,0);setInterval(publier,1000)}
 /* dessin */
 const enLigneJ=a=>maintenant()-a.vu<90000;
@@ -1924,12 +1927,83 @@ const lieuxSeuls=dessinerLieux;dessinerLieux=function(g,X,Y,W,H,texte){lieuxSeul
    g.beginPath();g.arc(X(x),Y(y),12,0,7);g.fillStyle=m.ral?"#b23a30":"#8b3fc4";g.fill();g.strokeStyle="#fff";g.stroke();g.fillStyle="#fff";g.fillText(n>=m.arr&&n<m.rep?"💥":"⚔️",X(x),Y(y));texte(a.n,x,y-22/ZM)}}};
 setInterval(()=>{if(view=="map"&&!PT.size&&Object.values(AUTRES).some(a=>a.m.some(m=>m.fin>maintenant())))dessiner()},200);
 /* toucher la ville d’un joueur */
-const infoJ=a=>`${a.n} · Château ${a.l} · puissance ${fmt(a.f)} · ${enLigneJ(a)?"en ligne":"absent"}`;
 const choisirSeul=choisir;choisir=function(px,py){const x=MC.x+(px-CV.clientWidth/2)/ZM,y=MC.y+(py-CV.clientHeight/2)/ZM,a=Object.values(AUTRES).find(a=>Math.hypot(a.x+.5-x,a.y+.5-y)<=Math.max(1.5,18/ZM));
- if(a)return toast(infoJ(a));choisirSeul(px,py)};
+ if(a)return ficheJoueur(Object.keys(AUTRES).find(u=>AUTRES[u]==a));choisirSeul(px,py)};
 function voirJoueur(u){const a=u?AUTRES[u]:HOME;if(!a)return;view="map";MSEL=CASE=null;render();MC={x:a.x+.5,y:a.y+.5};ZM=14;dessiner()}
 const menuSansJoueurs=V.plus;V.plus=function(){if(!compte)return menuSansJoueurs();
- const l=Object.entries(AUTRES).map(([u,a])=>`<div class="cd row"><div><b>${enLigneJ(a)?"🟢 ":""}${a.n}</b><br><span class="mu">Château ${a.l} · puissance ${fmt(a.f)}</span></div><button class="s" onclick="voirJoueur('${u.replace(/[^\w-]/g,"")}')">Voir</button></div>`).join("");
+ const l=Object.entries(AUTRES).map(([u,a])=>`<div class="cd row"><div><b>${enLigneJ(a)?"🟢 ":""}${a.n}</b><br><span class="mu">Château ${a.l} · puissance ${fmt(a.f)}${a.sh>maintenant()?" · 🛡️":""}</span></div><button class="s" onclick="voirJoueur('${u.replace(/[^\w-]/g,"")}')">Voir</button></div>`).join("");
  return menuSansJoueurs()+`<div class="ql">JOUEURS SUR LA CARTE</div>`+(carteErreur?`<p class="cd">⚠️ Carte commune bloquée : publie les nouvelles règles Firebase.</p>`:l||`<p class="mu">Personne d’autre pour l’instant.</p>`)};
+
+/* ===== ATTAQUES ENTRE JOUEURS ET BOUCLIERS (valeurs PROVISOIRES, à régler ici) ===== */
+const PILLAGE=.3;          // part des ressources prise en cas de victoire (limitée par la capacité de transport)
+const MORTS_ATTAQUANT=.3;  // part des blessés de l’attaquant qui meurent
+const BOUCLIER_JOURS=7,BOUCLIER_CHATEAU=6,DELAI_EGIDE=5*60e3,EGIDE_MAX=7*864e5;
+const EGIDES=[[8,200],[24,500],[72,1200]]; // [heures, prix en Or]
+const PILLABLE=["bois","pierre","nourriture","fer"];
+let PEND={};
+/* --- boucliers --- */
+function bouclier(){if(!S)return 0;if(S.born&&castle()>=BOUCLIER_CHATEAU)S.depFini=1;
+ const dep=S.born&&!S.depFini?S.born+BOUCLIER_JOURS*864e5:0,t=Math.max(dep,S.egide||0);return t>maintenant()?t:0}
+const reste=t=>ft((t-maintenant())/1000);
+function acheterEgide(h,prix){const n=maintenant(),att=(S.lastAtk||0)+DELAI_EGIDE-n;
+ if(att>0)return toast("Tu viens d’attaquer : attends "+ft(att/1000)+".");
+ if(S.r.or<prix)return toast("Pas assez d’Or");
+ const base=Math.max(n,S.egide||0);if(base>=n+EGIDE_MAX)return toast("Maximum : 7 jours.");
+ S.r.or-=prix;S.egide=Math.min(base+h*36e5,n+EGIDE_MAX);save();toast("🛡️ Égide active");publier();render()}
+/* --- la ville d’un joueur est une cible --- */
+FORCE.pvp=f=>f;
+const cibleSansJoueurs=cible;cible=function(key){if(key==null||key[0]!="j")return cibleSansJoueurs(key);
+ const u=key.slice(1),a=AUTRES[u]||(S.jc||{})[u]||{x:HOME.x,y:HOME.y,n:"Joueur",f:0};return{key,uid:u,x:a.x,y:a.y,l:a.f,k:"pvp",c:1,n:a.n}};
+function instantane(){const mt={};for(const t in STB)mt[t]=multType(t);const r={};PILLABLE.forEach(k=>r[k]=Math.floor(S.r[k]));return JSON.stringify({tr:S.tr||{},mt,f:maForm(),r})}
+/* ce qu’il reste chez le défenseur, en comptant les attaques qu’il n’a pas encore « encaissées » */
+function defense(u){let d={};try{d=JSON.parse(AUTRES[u].d)}catch(e){}
+ const tr={},r={},mt={};for(const t in STB){tr[t]=[0,1,2,3,4].map(i=>Math.max(0,Math.floor(+d.tr?.[t]?.[i]||0)));mt[t]=+d.mt?.[t]||1}
+ PILLABLE.forEach(k=>r[k]=Math.max(0,+d.r?.[k]||0));
+ for(const x of Object.values(PEND[u]||{})){for(const t in STB)tr[t]=tr[t].map((n,i)=>Math.max(0,n-(+x.p?.[t]?.[i]||0)));PILLABLE.forEach(k=>r[k]=Math.max(0,r[k]-(+x.b?.[k]||0)))}
+ const g=GRILLES[d.f?.g]?d.f.g:"Classique",s=Array.from({length:9},(_,i)=>STB[d.f?.s?.[i]]?d.f.s[i]:null);
+ return{tr,r,mt,f:{g,s}}}
+function ficheJoueur(u){modal(()=>{const a=AUTRES[u];if(!a)return closeM();const sh=a.sh>maintenant(),loin=wdist(cible("j"+u))<0,x=$("#md");
+ x.innerHTML=`<div><h3>🏰 ${a.n}</h3><p>Château ${a.l} · puissance ${fmt(a.f)} · ${enLigneJ(a)?"🟢 en ligne":"absent"}</p>`+(sh?`<p>🛡️ Protégé encore ${reste(a.sh)}</p>`:"")+(loin?`<p class="mu">Inaccessible : il faut d’abord prendre une forteresse.</p>`:"")+
+ `<div class="row"><button ${sh||loin?"disabled":""} onclick="attaquerJoueur('${u.replace(/[^\w-]/g,"")}')">⚔️ Attaquer</button><button class="s" onclick="closeM()">Fermer</button></div></div>`;x.style.display="flex"})}
+function attaquerJoueur(u){const a=AUTRES[u];if(!a)return;if(a.sh>maintenant())return toast("Ce joueur est protégé.");
+ if(bouclier()&&!confirm("Attaquer un joueur fait tomber ton bouclier. Continuer ?"))return;
+ (S.jc=S.jc||{})[u]={x:a.x,y:a.y,n:a.n,f:a.f};closeM();MSEL="j"+u;composer()}
+const partirSansBouclier=partir;partir=function(){const joueur=CP&&CP.key[0]=="j",n=ARM().length;partirSansBouclier();
+ if(joueur&&ARM().length>n){S.egide=0;S.depFini=1;S.lastAtk=maintenant();save();publier()}};
+/* --- le combat, calculé par l’appareil de l’attaquant à l’arrivée (S.tr = les troupes de la marche) --- */
+function lignesP(u,morts){const o={};for(const x of u){const k=x.t+x.r,l=o[k]||(o[k]={t:TR[x.t][0],r:x.r+1,n:0,p:0,type:x.t,i:x.r});l.n+=x.n0;l.p+=x.n0-x.n}
+ let place=Math.max(0,hCap()-wdTot());return Object.values(o).map(l=>{const m0=Math.round(l.p*morts),b=Math.min(l.p-m0,Math.floor(place));place-=b;return{...l,b,m:l.p-b}})}
+const camp=(nom,l,p)=>({nom,troupes:l.map(({t,r,n,b,m})=>({t,r,n,b,m})),cmd:[],stats:[],puiss:p,force:p});
+function rapportPvp(titre,gagne,c,moi,eux,notes){mail("combat",titre,notes);S.mail[0].rep={c:null,lieu:titre,x:c.x,y:c.y,gagne,moi,eux,notes}}
+function combatPvp(m,c){const a=AUTRES[c.uid];
+ if(!a||Math.hypot(a.x-c.x,a.y-c.y)>1)return mail("combat","Attaque annulée — "+c.n,["La ville n’est plus là."]);
+ if(a.sh>maintenant())return mail("combat","Attaque annulée — "+a.n,["Sa ville est protégée."]);
+ const d=defense(c.uid),A=armee(S.tr,CURF||maForm(),multType),D=armee(d.tr,d.f,t=>d.mt[t]),p0=puissDe(S.tr),p1=puissDe(d.tr),r=combat(A,D,"plaine");
+ const moi=lignesP(A,MORTS_ATTAQUANT),pd={},eux=lignesP(D,0).map(l=>{(pd[l.type]=pd[l.type]||[0,0,0,0,0])[l.i]=l.p;return{...l,b:l.p,m:0}});
+ S.wd=S.wd||{};for(const l of moi){S.tr[l.type][l.i]-=l.p;(S.wd[l.type]=S.wd[l.type]||[0,0,0,0,0])[l.i]+=l.b}
+ const b={};if(r.win){let porte=0;for(const t in S.tr)S.tr[t].forEach((n,i)=>porte+=n*LOAD[i]);const veut=PILLABLE.reduce((s,k)=>s+d.r[k]*PILLAGE,0),q=veut?Math.min(1,porte/veut):0;PILLABLE.forEach(k=>b[k]=Math.floor(d.r[k]*PILLAGE*q));m.butin=b}
+ const butinTxt=PILLABLE.filter(k=>b[k]).map(k=>RI[k]+" "+fmt(b[k])).join(" · ")||"rien";
+ rapportPvp((r.win?"Victoire":"Défaite")+" — attaque de "+a.n,r.win,c,camp("Toi",moi,p0),camp(a.n,eux,p1),["Butin : "+butinTxt,r.tours+" tours · ton facteur tactique ×"+r.fa+" · adverse ×"+r.fd]);
+ const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6),envoi={de:compte.uid,n:compte.pseudo,w:r.win?1:0,p:pd,b,att:camp(compte.pseudo,moi,p0),fa:r.fa,fd:r.fd,tours:r.tours};
+ (PEND[c.uid]=PEND[c.uid]||{})[id]=envoi;fbdb.ref("inbox/"+c.uid+"/"+id).set(envoi).catch(()=>toast("⚠️ Attaque non transmise : règles Firebase à jour ?"))}
+const resSansPvp=resolveMarch;resolveMarch=function(m){const c=cible(m.cible||"t"+m.tile);if(c?.k!="pvp")return resSansPvp(m);combatPvp(m,c)};
+const etapeSansButin=etape;etape=function(m){if(m.phase=="retour"&&m.butin){grant(m.butin);m.butin=null}etapeSansButin(m)};
+/* --- côté défenseur : appliquer les attaques reçues (même après une absence) --- */
+function encaisser(){if(!compte||coupe)return;const recues=PEND[compte.uid];if(!recues)return;S.recu=S.recu||[];let neuf=0;
+ for(const[id,x]of Object.entries(recues)){
+  if(!S.recu.includes(id)){neuf++;S.recu.push(id);S.recu=S.recu.slice(-100);
+   const u=[];for(const t in STB)(S.tr?.[t]||[]).forEach((n,i)=>{const p=Math.min(n,Math.max(0,Math.floor(+x.p?.[t]?.[i]||0)));if(n)u.push({t,r:i,n:n-p,n0:n})});
+   const p0=puissDe(S.tr||{}),moi=lignesP(u,0);S.wd=S.wd||{};for(const l of moi){S.tr[l.type][l.i]-=l.p;(S.wd[l.type]=S.wd[l.type]||[0,0,0,0,0])[l.i]+=l.b}
+   const pris=PILLABLE.map(k=>{const q=Math.min(Math.floor(S.r[k]),Math.max(0,+x.b?.[k]||0));S.r[k]-=q;return q?RI[k]+" "+fmt(q):""}).filter(Boolean).join(" · ")||"rien";
+   const eux=camp(propre(x.n),(x.att?.troupes||[]).map(l=>({t:Object.values(TR).map(v=>v[0]).includes(l.t)?l.t:"Troupes",r:+l.r,n:+l.n,b:+l.b,m:+l.m})),+x.att?.puiss||0),gagne=!+x.w;
+   rapportPvp((gagne?"Défense réussie":"Ville pillée")+" — attaque de "+propre(x.n),gagne,HOME,camp("Toi",moi,p0),eux,["Ressources perdues : "+pris,(+x.tours||0)+" tours · ton facteur tactique ×"+(+x.fd||1)+" · adverse ×"+(+x.fa||1)]);
+   signal((gagne?"🛡️ ":"🔥 ")+propre(x.n)+" a attaqué ta ville")}
+  fbdb.ref("inbox/"+compte.uid+"/"+id).set(null).catch(()=>{})}
+ if(neuf){sauverEnLigne();publier();render()}}
+const vus=new Set();
+function alerteAttaque(){for(const a of Object.values(AUTRES))for(const m of a.m)if(m.v==compte.uid&&m.arr>maintenant()&&!vus.has(a.n+m.dep)){vus.add(a.n+m.dep);signal("🚨 "+a.n+" marche sur ta ville !")}}
+/* --- menu : protection --- */
+const menuSansEgide=V.plus;V.plus=function(){if(!compte)return menuSansEgide();const b=bouclier();
+ return menuSansEgide()+`<div class="ql">MA PROTECTION</div><div class="cd"><p>${b?"🛡️ Protégé encore "+reste(b):"⚠️ Ta ville peut être attaquée."}</p>`+EGIDES.map(([h,p])=>`<button class="s" onclick="acheterEgide(${h},${p})">Égide ${h<24?h+" h":h/24+" j"} · 🪙 ${p}</button> `).join("")+`</div>`};
 
 </script></body></html>
