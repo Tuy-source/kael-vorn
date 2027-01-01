@@ -84,6 +84,16 @@ body.plein .map{position:fixed;inset:env(safe-area-inset-top,0px) 0 calc(56px + 
 .res2{border-radius:14px;padding:12px;margin-bottom:10px;text-align:center;color:#fff}.res2 b{display:block;font-size:22px}.res2.g1{background:#2d7a45}.res2.p1{background:#b3261e}
 .cm{background:var(--cd);border:1px solid var(--bd);border-radius:12px;padding:6px 10px;margin:4px 30px 4px 0}.cm.moi{margin:4px 0 4px 30px;background:var(--hl)}.cm span{cursor:pointer}
 #nav button{font-size:11px;min-width:0}
+/* boutons latéraux (événements, aide) */
+#cote{position:fixed;right:8px;top:36%;z-index:9;display:none;flex-direction:column;gap:8px}
+#cote button{position:relative;width:58px;min-height:54px;border-radius:14px;padding:4px 0;font-size:22px;background:var(--cd);color:var(--tx);border:1px solid var(--bd);box-shadow:0 2px 8px #0005;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#cote button small{font-size:9.5px;line-height:1.1}
+#cote i,.evc i.pret{font-style:normal}#cote i{position:absolute;top:-6px;right:-5px;background:#c0261e;color:#fff;border-radius:10px;min-width:18px;font-size:11px;padding:1px 4px}
+.te{font-size:28px}.br.moi{background:var(--hl);border-radius:6px;padding-left:6px;padding-right:6px}.evc{cursor:pointer;gap:10px}
+/* en ville : en bas à droite pour ne rien cacher */
+#cote.ville{top:auto;bottom:calc(76px + var(--al,0px) + env(safe-area-inset-bottom,0px))}
+body.cote-ville #v{padding-bottom:150px}
+.tabs2{overflow-x:auto}.tabs2 button{white-space:nowrap;padding-left:6px;padding-right:6px}
 
 </style></head><body>
 <div id="top"></div><div id="hd"></div><div id="v"></div>
@@ -2407,5 +2417,317 @@ new MutationObserver(masquerTests).observe(document.body,{childList:true,subtree
 /* 3. Choix de la civilisation (avant, il se faisait dans la page Test) */
 function choisirCiv(c){S.civ=c;closeM();calcRS();save();publier();render();toast("Bienvenue à "+CIV[c][0]+" !")}
 const jeuSansChoix=rejoindreCarte;rejoindreCarte=function(){jeuSansChoix();if(!S.civ)setTimeout(()=>sheetBox(`<h3>Choisis ta civilisation</h3><p class="mu">Ce choix est définitif. Une alliance ne réunit que des joueurs de la même civilisation : mettez-vous d’accord entre amis.</p>`+Object.keys(CIV).map(k=>`<button onclick="choisirCiv('${k}')" style="width:100%;margin:4px 0">${CIV[k][0]} — ${CIV[k][1]}</button>`).join("")),300)};
+
+/* ===== AIDE ENTRE ALLIÉS (vrais joueurs) : chaque allié retire 1 % du temps, 90 aides maximum ===== */
+const AIDE_MAX=90;
+const noeudAides=()=>ALS[monAl()]?.aides||{};
+const nbAides=x=>Object.keys(x?.got||{}).length;
+const aidesRef=()=>fbdb.ref("alliances/"+monAl()+"/aides");
+/* demandes des autres que je n’ai pas encore aidées */
+function aAider(){if(!EN_LIGNE||!compte||!monAl())return[];const l=[];for(const[u,d]of Object.entries(noeudAides()))if(u!=moi()&&ALS[monAl()].membres?.[u])for(const[k,x]of Object.entries(d||{}))if(x&&x.id&&!x.got?.[moi()]&&nbAides(x)<AIDE_MAX)l.push({u,k,x});return l}
+const aDemander=()=>monAl()?S.b.map((b,i)=>[b,i]).filter(([b])=>b.q&&b.q.aide==null):[];
+const demanderSolo=demanderAide;demanderAide=function(i){if(!EN_LIGNE||!monAl())return demanderSolo(i);const b=S.b[i];if(!b?.q||b.q.aide!=null)return;
+ const id=maintenant().toString(36)+i;b.q.aide=0;b.q.rid=id;save();render();
+ aidesRef().child(moi()+"/b"+i).set({id,n:compte.pseudo,nom:B[b.id][0],lv:b.l+1}).catch(()=>{if(b.q){b.q.aide=null;delete b.q.rid}echec();render()})};
+function demanderTout(){const l=aDemander();l.forEach(([,i])=>demanderAide(i));if(l.length)toast("Aide demandée à l’alliance")}
+const aiderSolo=aiderTous;aiderTous=function(){if(!EN_LIGNE||!monAl())return aiderSolo();const l=aAider();if(!l.length)return;const a=A(),n=l.length;
+ Promise.all(l.map(({u,k})=>aidesRef().child(u+"/"+k+"/got/"+moi()).set(true))).then(()=>{const pa=Math.round(10*n*(1+bon("pa")));a.pa+=pa;alXP(100*n);evPts("sol",10*n);toast(`${n} aide(s) envoyée(s) : +${pa} points d’alliance`);save();render()}).catch(echec)};
+/* je reçois les aides sur mes constructions */
+function majAides(){if(!ALS_PRET||!compte||coupe||!monAl())return;const miennes=noeudAides()[moi()]||{};let chg=false;
+ for(const[k,x]of Object.entries(miennes)){const b=S.b[+k.slice(1)];
+  if(!b?.q||b.q.rid!=x.id){aidesRef().child(moi()+"/"+k).set(null).catch(()=>{});continue}
+  const n=Math.min(AIDE_MAX,nbAides(x))-(b.q.aide||0);if(n>0){b.q.aide+=n;b.q.left=Math.max(1,b.q.left-b.q.tot*.01*(1+bon("aid"))*n);chg=true;toast(`🤝 ${n} aide(s) reçue(s) : ${B[b.id][0]}`)}}
+ if(chg){save();render()}}
+V.al_aide=(solo=>function(){if(!EN_LIGNE||!S.al?.en)return solo();const l=aAider(),q=S.b.map((b,i)=>[b,i]).filter(([b])=>b.q);
+ return `<div class="box"><div class="ql">DEMANDES DES ALLIÉS</div>${l.length?l.map(({x})=>li(propre(x.n),texteSur(x.nom)+" → "+(+x.lv||1))).join(""):`<p class="mu">Personne n’a besoin d’aide.</p>`}<div class="acts">${bt("aiderTous()","Tout aider","",!l.length)}</div></div><div class="box"><div class="ql">TES CONSTRUCTIONS</div>${q.length?q.map(([b,i])=>`<div class="row"><span>${B[b.id][0]} → ${b.l+1}<br><small class="mu">${b.q.aide!=null?b.q.aide+" aide(s) reçue(s)":"pas encore demandée"} · reste <b data-q="${i}">${hms(b.q.left)}</b></small></span>${bt(`demanderAide(${i})`,"Demander","",b.q.aide!=null)}</div>`).join(""):`<p class="mu">Aucune construction en cours.</p>`}<p class="mu">Chaque allié retire 1 % du temps (90 aides maximum).</p></div>`})(V.al_aide);
+
+/* ----- boutons sur le côté, visibles dans la ville et sur la carte ----- */
+const COTE=document.createElement("div");COTE.id="cote";document.body.appendChild(COTE);
+const COTE_BTN=[];
+function majCote(){const voir=S&&(view=="ville"||view=="map");COTE.style.display=voir?"flex":"none";COTE.classList.toggle("ville",view=="ville");document.body.classList.toggle("cote-ville",view=="ville");if(!voir)return;const h=COTE_BTN.map(f=>f()).join("");if(COTE._h!=h)COTE.innerHTML=COTE._h=h}
+COTE_BTN.push(()=>{if(!EN_LIGNE||!monAl())return"";const n=aAider().length,m=aDemander().length;if(!n&&!m)return"";
+ return n?`<button onclick="aiderTous();majCote()">🤝<small>Aider</small><i>${n}</i></button>`:`<button onclick="demanderTout();majCote()">🙋<small>Demander</small><i>${m}</i></button>`});
+const rendreCote=render;render=function(){rendreCote();majCote()};
+
+/* ===== ÉVÉNEMENTS (pages Notion « Système des événements ») : individuels et d’alliance, calendrier commun à tous.
+   Points, paliers et récompenses : PROVISOIRES, à régler ici. ===== */
+const COMMENT={train:"Entraîner des troupes : 1 point × rang, par soldat",build:"Améliorer un bâtiment : 200 par niveau (Château : 1 000)",rech:"Terminer une recherche : 500 par niveau",forge:"Fabriquer une pièce à la Forge : 1 000",soin:"Soigner à l’hôpital : 1 par soldat",rec:"Récolter sur la carte : 1 pour 1 000 ressources",cri:"Cristaux récoltés ou dépensés : 1 par cristal",mon:"Vaincre un monstre, camp, fissure ou ruine : 500 × niveau (boss × 5)",pvp:"Gagner un combat contre un joueur (attaque ou défense) : 5 000",rally:"Participer à un rallye victorieux : 2 000",sol:"Donner au coffre (1 pour 1 000) ou aider un allié (10)",rit:"Activer un rituel : 1 000",xp:"XP du Seigneur : 1 pour 10"};
+const EVd=(k,e,n,desc,w,th,r)=>({k,e,n,desc,w,th,r});
+
+const EVD={
+ /* individuels quotidiens */
+ ij:[EVd("train","🗡️","Entraînement des troupes","Forme la plus grande armée.",{train:1},[2e3,8e3,25e3],{nourriture:4e4,fer:3e4,po:1,t1:1}),
+  EVd("build","🏗️","Amélioration de bâtiments","Fais grandir ta ville.",{build:1},[400,1200,3000],{bois:4e4,pierre:4e4,a1:1}),
+  EVd("chasse","🐺","Chasse aux monstres","Nettoie la carte.",{mon:1},[1000,4000,1e4],{mr:3,pb:3,xp:300}),
+  EVd("artisan","⚗️","Maître artisan","Travaille à la Forge.",{forge:1},[1000,3000,6000],{mr:3,fer:3e4,cristaux:20}),
+  EVd("medecin","🏥","Médecin de guerre","Remets tes troupes sur pied.",{soin:1},[1e3,5e3,2e4],{nourriture:6e4,s1:2}),
+  EVd("eclair","🕵️","Éclaireur de la carte","Récolte le plus loin et le plus souvent.",{rec:1},[200,1000,3000],{bois:3e4,fer:3e4,xp:300}),
+  EVd("pillard","🏴","Pillard de la steppe","Attaque les autres joueurs.",{pvp:1},[5000,15000,40000],{or:100,po:2,a1:1}),
+  EVd("eclats","✨","Gardien des Éclats","Rituels et magie.",{rit:1,cri:1},[500,2000,5000],{cristaux:60,r1:1}),
+  EVd("genereux","🤝","Généreux d’Aethon","Dons au coffre et aides aux alliés.",{sol:1},[100,500,2000],{nourriture:4e4,bois:4e4})],
+ /* individuels hebdomadaires */
+ ih:[EVd("techno","🔬","Avancée technologique","La semaine des savants.",{rech:1},[1000,3000,8000],{cristaux:150,r8:1,pa:1}),
+  EVd("collecte","🌾","Collecte de ressources","La semaine des récoltes.",{rec:1,cri:1},[1500,7000,2e4],{or:300,nourriture:2e5,bois:2e5}),
+  EVd("seigneur","👤","Progression du Seigneur","Fais grandir ton Seigneur.",{xp:1},[500,3000,1e4],{xp:2000,po:3,cristaux:80}),
+  EVd("soins","⛑️","Soins et récupération","Bats-toi sans craindre les pertes.",{soin:1},[1e4,5e4,15e4],{nourriture:3e5,s1:4}),
+  EVd("guerrier","⚔️","Seigneur de guerre","Victoires contre les joueurs.",{pvp:1,rally:1},[1e4,4e4,1e5],{po:5,a8:1,mr:5}),
+  EVd("collec","💎","Collectionneur d’Éclats","Cristaux récoltés et dépensés.",{cri:1},[500,2000,6000],{cristaux:300,r8:1}),
+  EVd("defi","🎖️","Défi du Seigneur","Un peu de tout : construction, recherche, combat, récolte, soins.",{build:1,rech:1,mon:1,pvp:1,rec:1,soin:.2},[3000,12000,35000],{pa:1,mr:5,cristaux:150})],
+ /* individuels spéciaux (le week-end) */
+ is:[EVd("nuit","🌑","Nuit des Cendres","Les monstres rapportent double.",{mon:2},[4000,15000,4e4],{me:3,es:3,fd:1}),
+  EVd("raid","💠","Raid des Éclats","Récolte les Cristaux et repousse les autres.",{cri:2,rec:1,pvp:1},[2000,8000,25000],{cristaux:500,me:3,es:3}),
+  EVd("ruines","🏚️","Assaut des Ruines","PVE et PVP pour piller le maximum.",{mon:1,pvp:1},[5000,2e4,6e4],{mr:8,pb:8,me:2}),
+  EVd("tournoi","🏹","Tournoi des unités","L’unité à l’honneur rapporte triple dans tes combats.",{mon:1,pvp:1},[4000,15000,5e4],{po:6,me:3,a8:1}),
+  EVd("civs","🏳️","Guerre des civilisations","Les 4 civilisations s’affrontent. La gagnante a +5 % ATK et DEF pendant 48 h.",{mon:1,pvp:2},[5000,2e4,6e4],{pa:2,me:4,es:4}),
+  EVd("rituel","🌀","Rituel Collectif","Tout le serveur joue ensemble : les paliers comptent les points de tous (palier 1 = +10 % de production).",{rit:1,cri:1},[3000,15000,5e4],{cristaux:300,nourriture:2e5,a8:1})],
+ /* alliance quotidiens */
+ aj:[EVd("train","🗡️","Armée de l’Alliance","Troupes entraînées par tous.",{train:1},[2e4,8e4,2e5],{nourriture:5e4,fer:3e4,t1:2}),
+  EVd("build","🏗️","Chantier de l’Alliance","Bâtiments améliorés par tous.",{build:1},[1500,5000,12000],{bois:5e4,pierre:5e4,a1:2}),
+  EVd("forge","🔬","Atelier Collectif","Pièces fabriquées à la Forge.",{forge:1},[2000,6000,15000],{mr:4,pb:4,cristaux:40}),
+  EVd("rech","🧪","Recherche Collective","Recherches terminées.",{rech:1},[2000,6000,15000],{cristaux:80,r1:2}),
+  EVd("soin","🩸","Soin des Blessés","Troupes soignées.",{soin:1},[1e4,5e4,15e4],{nourriture:8e4,s1:2}),
+  EVd("rec","🌾","Récolte Collective","Ressources récoltées sur la carte.",{rec:1},[500,3000,1e4],{bois:4e4,fer:4e4,xp:400}),
+  EVd("conq","⚔️","Conquête du Jour","Victoires et monstres.",{mon:1,pvp:1},[3000,12000,3e4],{po:2,a1:1,or:100}),
+  EVd("rit","✨","Rituel d’Alliance","Rituels activés.",{rit:1},[1000,4000,1e4],{cristaux:120}),
+  EVd("sol","🤝","Solidarité d’Aethon","Dons au coffre et aides envoyées.",{sol:1},[300,1500,5000],{nourriture:5e4,bois:5e4})],
+ /* alliance hebdomadaires */
+ ah:[EVd("guerre","🔥","Semaine de Guerre","Combats et monstres de toute la semaine.",{mon:1,pvp:1,rally:1},[2e4,8e4,2e5],{po:5,fd:1,me:3}),
+  EVd("constr","🏙️","Semaine de Construction","Toutes les améliorations.",{build:1},[8000,25000,7e4],{a8:2,bois:3e5,pierre:3e5}),
+  EVd("recher","🔬","Semaine de Recherche","Toutes les recherches.",{rech:1},[5000,2e4,5e4],{pa:2,cristaux:300}),
+  EVd("dons","🗃️","Semaine des Dons","Les dons au coffre.",{sol:1},[3000,15000,5e4],{pa:3,or:400})],
+ /* alliance spéciaux (mardi) ; h = durée en heures */
+ as:[{...EVd("assaut","⚔️","Assaut Coordonné","Rallyes victorieux de l’alliance.",{rally:1},[4000,12000,3e4],{me:3,es:3,pa:1,or:300}),h:48},
+  {...EVd("eclair","⚡","Course à l’Éclair","6 heures seulement : entraînez le plus de troupes !",{train:1},[1e4,4e4,1e5],{a8:2,nourriture:2e5,bois:2e5}),h:6,heure:18},
+  {...EVd("geants","💀","Chasse aux Géants","Abattez monstres et boss ensemble.",{mon:1},[1e4,4e4,12e4],{fd:2,pa:2,me:4}),h:72},
+  {...EVd("defi","🏗️","Défi de construction","Construisez le plus possible en 3 jours.",{build:1},[3000,1e4,3e4],{a8:2,bois:3e5,pierre:3e5}),h:72},
+  {...EVd("course","📚","Course aux recherches","Recherches et dons.",{rech:1,sol:1},[2000,8000,25000],{cristaux:300,pa:1}),h:72}]};
+const EVPAR={guerre:{...EVd("declar","⚔️","Déclaration de Guerre","Parole de Kael-Vorn : deux civilisations s’affrontent pendant 48 h.",{pvp:2,mon:.5},[1e4,4e4,1e5],{me:5,es:5,pa:2}),h:48},
+ epr:{...EVd("epr","👑","Épreuves d’Aethon","Lancées par le Seigneur. Le premier au classement général devient l’Élu d’Aethon.",{pvp:1,build:1,rec:1,mon:1,sol:1,rally:1},[5000,3e4,1e5],{pa:2,cristaux:500,a24:1}),h:120}};
+const SUBS=[["pvp","PVP",["pvp"]],["build","Construction",["build"]],["rec","Récolte",["rec"]],["mon","Chasse",["mon"]],["al","Alliance",["sol","rally"]]];
+const PISTES={ij:["Quotidien","ind"],ih:["Hebdomadaire","ind"],is:["Spécial","ind"],aj:["Quotidien","al"],ah:["Hebdomadaire","al"],as:["Spécial","al"],gu:["Légendaire","al"],ep:["Légendaire","ind"]};
+const UNITES=["caserne","tir","ecurie","siege"];
+const CATS=[["🪵","Bois","Château 1–7"],["🪨","Pierre","Château 8–15"],["⚙️","Fer","Château 16–22"],["✨","Aethorien","Château 23–30"]];
+const maCat=()=>{const l=castle();return l<8?0:l<16?1:l<23?2:3};
+/* ---------- calendrier ---------- */
+const jourDe=t=>{const d=new Date(t);return Math.round(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/J)};
+const debutJour=(j,h=0)=>{const d=new Date(j*J);return new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),h).getTime()};
+const semDe=j=>Math.floor((j+3)/7),lundi=w=>w*7-3;
+const evInst=(tk,id,def,deb,fin,extra)=>({id,tk,def,deb,fin,g:PISTES[tk][1],...extra});
+const uniteDe=w=>UNITES[((w%4)+4)%4];
+function instances(){const now=maintenant(),j=jourDe(now),w=semDe(j),l=[];
+ for(let d=j-8;d<=j+2;d++)for(const tk of["ij","aj"]){const L=EVD[tk];l.push(evInst(tk,tk+"_"+d,L[d%L.length],debutJour(d),debutJour(d+1)))}
+ for(let s=w-2;s<=w+2;s++){const d=lundi(s);
+  for(const tk of["ih","ah"])l.push(evInst(tk,tk+"_"+s,EVD[tk][s%EVD[tk].length],debutJour(d),debutJour(d+7)));
+  const a=EVD.is[s%EVD.is.length];l.push(evInst("is","is_"+s,a,debutJour(d+4),debutJour(d+7),a.k=="tournoi"?{u:uniteDe(s)}:null));
+  const b=EVD.as[s%EVD.as.length],x=debutJour(d+1,b.heure||0);l.push(evInst("as","as_"+s,b,x,x+b.h*H))}
+ const m=admin().ev;if(m&&m.t&&now-m.t<20*J){const[g,k]=String(m.k).split(":"),def=EVD[g]?.find(x=>x.k==k);if(def){const tk=g,h=def.h||(g[1]=="h"?168:g=="is"?72:24);l.push(evInst(tk,"ad"+g+"_"+m.t,def,m.t,m.t+h*H,k=="tournoi"?{u:uniteDe(semDe(jourDe(m.t)))}:null))}}
+ for(const[t,g]of Object.entries(MONDE.paroles?.hist||{}))if(g?.k=="guerre")l.push(evInst("gu","gu_"+t,EVPAR.guerre,+t,+t+EVPAR.guerre.h*H,{civs:[g.c1,g.c2]}));else if(g?.k=="epr")l.push(evInst("ep","epr_"+t,EVPAR.epr,+t,+t+EVPAR.epr.h*H));
+ return l}
+const actif=e=>e.deb<=maintenant()&&maintenant()<e.fin;
+const trouver=id=>instances().find(e=>e.id==id);
+/* ---------- mes points et ceux des autres ---------- */
+let EVS={},EVS_PRET=false;const SALE=new Set();
+const mesEv=()=>S.evt||(S.evt={});
+function gagner(type,n){if(!S||!(n>0))return;for(const e of instances()){if(!actif(e))continue;let m=e.def.w[type];if(!m)continue;
+  if(e.g=="al"&&EN_LIGNE&&!monAl())continue;if(e.civs&&!e.civs.includes(civ()))continue;
+  const p=Math.round(n*m);if(!p)continue;const x=mesEv()[e.id]||(mesEv()[e.id]={p:0,c:maCat(),s:{},pal:0,fin:e.fin});
+  if(e.g=="al"){const a=monAl()||"solo";if(x.al&&x.al!=a){x.p=0;x.pal=0}x.al=a}
+  x.p+=p;x.s=x.s||{};x.s[type]=(x.s[type]||0)+p;SALE.add(e.id)}}
+/* tout ce que le jeu compte déjà passe par ici */
+evPts=function(type,n){if(["train","forge","soin","rit","rec","sol"].includes(type))gagner(type,n)};
+function pousser(){if(!EN_LIGNE||!compte||coupe||!EVS_PRET)return;
+ for(const id of SALE){const x=mesEv()[id];SALE.delete(id);if(!x)continue;
+  fbdb.ref("evenements/"+id+"/j/"+moi()).set({n:compte.pseudo,p:x.p,c:x.c,al:x.al||monAl()||"",civ:civ(),s:x.s||{}}).catch(()=>{SALE.add(id)})}}
+function lignes(id){const o={};for(const[u,v]of Object.entries(EVS[id]?.j||{}))o[u]={u,n:propre(v.n),p:+v.p||0,c:+v.c||0,al:String(v.al||""),civ:String(v.civ||""),s:v.s||{}};
+ const x=mesEv()[id],u=compte?.uid||"moi";if(x&&x.p)o[u]={u,n:compte?.pseudo||"Toi",p:x.p,c:x.c,al:x.al||monAl()||"",civ:civ(),s:x.s||{}};return Object.values(o)}
+const trier=l=>l.sort((a,b)=>b.p-a.p);
+const classeInd=(e,c)=>trier(lignes(e.id).filter(x=>e.tk=="ep"||x.c==c));
+function classeAl(e){const o={};for(const x of lignes(e.id))if(x.al)o[x.al]=(o[x.al]||0)+x.p;return Object.entries(o).map(([al,p])=>({al,p})).sort((a,b)=>b.p-a.p)}
+const monTotal=e=>{const a=monAl()||"solo";return lignes(e.id).filter(x=>x.al==a||(a=="solo"&&!x.al)).reduce((s,x)=>s+x.p,0)};
+const totalTous=e=>lignes(e.id).reduce((s,x)=>s+x.p,0);
+const maCatEv=e=>mesEv()[e.id]?.c??maCat();
+const moiLigne=()=>compte?.uid||"moi";
+const monRang=e=>{const l=e.g=="al"?classeAl(e):classeInd(e,maCatEv(e)),i=l.findIndex(x=>e.g=="al"?x.al==(mesEv()[e.id]?.al||monAl()||"solo"):x.u==moiLigne());return i<0?0:i+1};
+/* ---------- paliers et récompenses ---------- */
+const MCAT=[1,2.5,6,15],MREC=[1,2,3,5];
+const seuils=e=>e.g=="al"||e.def.k=="rituel"?e.def.th:e.def.th.map(v=>Math.round(v*MCAT[maCatEv(e)]));
+const compteur=e=>e.def.k=="rituel"?totalTous(e):e.g=="al"?monTotal(e):mesEv()[e.id]?.p||0;
+const fois=(g,m)=>Object.fromEntries(Object.entries(g).map(([k,n])=>[k,Math.max(1,Math.round(n*m))]));
+const bonusType=e=>e.tk=="ij"||e.tk=="aj"?1:e.tk=="ih"||e.tk=="ah"?3:e.tk=="is"||e.tk=="as"?3:6;
+const recPalier=(e,i)=>fois(e.def.r,MREC[maCatEv(e)]*(i+1)*(bonusType(e)>1?2:1)*.5);
+const RANGS=[[1,"Top 1",8],[3,"Top 2–3",5],[10,"Top 4–10",3],[50,"Top 11–50",1.5]];
+function recRang(e,r){const t=RANGS.find(x=>r<=x[0]);if(!t)return null;const c=maCatEv(e),g=fois(e.def.r,MREC[c]*t[2]*(bonusType(e)>1?1.5:.75));
+ if(r==1){g.pa=(g.pa||0)+1+(c>1?1:0);if(c==3||bonusType(e)==6)g.pd=(g.pd||0)+1}else if(r<=3)g.pa=(g.pa||0)+1;return g}
+const palierPret=e=>{const x=mesEv()[e.id],i=x?.pal||0;return!!x&&x.p>0&&i<3&&compteur(e)>=seuils(e)[i]};
+const rangPret=e=>{const x=mesEv()[e.id];return!!x&&x.p>0&&!x.rw&&maintenant()>=e.fin&&(!EN_LIGNE||EVS_PRET)&&monRang(e)>0&&monRang(e)<=50};
+const aReclamer=e=>palierPret(e)||rangPret(e);
+function prendrePalier(id){const e=trouver(id);if(!e||!palierPret(e))return;const x=mesEv()[id],i=x.pal;grant(recPalier(e,i));x.pal=i+1;
+ if(e.g=="al"&&S.al){const a=A();a.pa+=100*(i+1)*bonusType(e);alXP(1e4*(i+1)*bonusType(e));if(a.en){const q=2e4*(i+1)*bonusType(e);alTx(t=>{for(const k of KR)t.cof[k]=(t.cof[k]||0)+q})}}
+ toast("Récompense de palier reçue");save();render()}
+function prendreRang(id){const e=trouver(id);if(!e||!rangPret(e))return;const x=mesEv()[id],r=monRang(e);const g=recRang(e,r);if(!g)return;grant(g);x.rw=r;
+ if(e.tk=="ep"&&r==1){grant({pd:1,or:2000});S.elu=1}
+ if(e.g=="al"&&S.al)A().pa+=Math.round(300*bonusType(e)/r);
+ mail("sys",e.def.n+" — "+r+(r==1?"er":"e")+" place",["Récompense : "+NOMS_BUTIN(g)].concat(e.tk=="ep"&&r==1?["Tu es l’Élu d’Aethon !"]:[]));save();render()}
+/* ---------- compteurs : constructions, recherches, Seigneur, combats ---------- */
+function suivre(){if(!S||!S.b)return;const niv=S.b.reduce((s,b)=>s+b.l,0),ch=castle(),nr=Object.values(RL()).reduce((s,l)=>s+l,0),sx=S.sx||0,v=S.evb;
+ if(v){const dn=niv-v.niv,dc=ch-v.ch;if(dn>0&&dn<20)gagner("build",(dn-Math.max(0,dc))*200+Math.max(0,dc)*1000);if(nr>v.nr&&nr-v.nr<20)gagner("rech",(nr-v.nr)*500);if(sx>v.sx)gagner("xp",(sx-v.sx)/10)}
+ S.evb={niv,ch,nr,sx}}
+const mailEv=mail;mail=function(t,titre,l){mailEv(t,titre,l);if(t!="combat")return;
+ if(titre.startsWith("Victoire du rallye"))gagner("rally",2000);else if(titre.startsWith("Victoire — attaque de")||titre.startsWith("Défense réussie"))gagner("pvp",5000)};
+const resEv=resolveMarch;resolveMarch=function(m){const c=cible(m.cible||"t"+m.tile),avant=S.mail?.[0],tr=JSON.stringify(S.tr||{});resEv(m);if(!c)return;
+ const r=S.mail?.[0],gagne=r&&r!==avant&&r.titre.startsWith("Victoire");
+ if(c.k=="res"&&c.res=="cristaux")gagner("cri",m.cap);
+ if(gagne&&["monstre","camp","fissure","boss","ruine"].includes(c.k)){const pts=500*c.l*(c.k=="boss"?5:1);gagner("mon",pts);
+  /* Tournoi des unités : la part de l’unité à l’honneur rapporte trois fois plus */
+  const t=JSON.parse(tr),tot=Object.values(t).flat().reduce((a,b)=>a+b,0);for(const e of instances())if(e.u&&actif(e)&&tot){const part=(t[e.u]||[]).reduce((a,b)=>a+b,0)/tot,x=mesEv()[e.id];if(x){x.p+=Math.round(pts*2*part);SALE.add(e.id)}}}};
+const ritEv=ritual;ritual=function(j){const av=S.r.cristaux;ritEv(j);if(S.r.cristaux<av)gagner("cri",av-S.r.cristaux)};
+/* bonus de serveur : Rituel Collectif, Guerre des civilisations */
+function civGagnante(e){const o={};for(const x of lignes(e.id))if(x.civ)o[x.civ]=(o[x.civ]||0)+x.p;return Object.entries(o).sort((a,b)=>b[1]-a[1])}
+const calcEv=calcRS;calcRS=function(){calcEv();if(!S||!EVS_PRET&&EN_LIGNE)return;const o=S.rs,add=(k,v)=>o[k]=(o[k]||0)+v;
+ for(const e of instances()){if(e.def.k=="rituel"&&actif(e)&&totalTous(e)>=e.def.th[0])add("prod",.1);
+  if(e.def.k=="civs"&&maintenant()>=e.fin&&maintenant()<e.fin+2*J&&civGagnante(e)[0]?.[0]==civ()){add("atk",.05);add("def",.05)}}};
+/* ---------- écrans ---------- */
+let EVSEL=null,EVTAB="";
+const durE=s=>ft(s/1000);
+const quand=e=>{const n=maintenant();return n<e.deb?`Commence dans <b data-fin="${e.deb}">${durE(e.deb-n)}</b>`:n<e.fin?`Se termine dans <b data-fin="${e.fin}">${durE(e.fin-n)}</b>`:"Terminé le "+dateTxt(e.fin)};
+const etiq=e=>(e.g=="al"?"🤝 Alliance":"👤 Individuel")+" · "+PISTES[e.tk][0];
+const nomEv=e=>e.def.n+(e.u?" : "+TR[e.u][0]:"");
+function carteEv(e){const x=mesEv()[e.id],pret=aReclamer(e);
+ return `<div class="cd row evc" onclick="EVSEL='${e.id}';EVTAB='';aller('evp')"><span class="te">${e.def.e}</span><span style="flex:1"><b>${nomEv(e)}</b><br><small class="mu">${etiq(e)}<br>${quand(e)}${x?.p?" · tes points : "+fmt(x.p):""}</small></span>${pret?`<i class="pret">🎁</i>`:`<span class="mu">›</span>`}</div>`}
+function listeEv(){const n=maintenant(),l=instances(),act=l.filter(actif).sort((a,b)=>a.fin-b.fin);
+ const bientot=g=>{const vu={};return l.filter(e=>e.g==g&&e.deb>n).sort((a,b)=>a.deb-b.deb).filter(e=>!vu[e.tk]&&(vu[e.tk]=1)).slice(0,2)};
+ const finis=g=>{const f=l.filter(e=>e.g==g&&e.fin<=n).sort((a,b)=>b.fin-a.fin);return f.filter((e,i)=>i==0||aReclamer(e))};
+ return{act,bientot:[...bientot("ind"),...bientot("al")],finis:[...finis("ind"),...finis("al")]}}
+V.ev=function(){const{act,bientot,finis}=listeEv(),bloc=(t,l)=>`<div class="ql">${t}</div>`+(l.map(carteEv).join("")||`<p class="mu">Rien pour le moment.</p>`);
+ return bloc("EN COURS · INDIVIDUELS",act.filter(e=>e.g=="ind"))+bloc("EN COURS · ALLIANCE",act.filter(e=>e.g=="al"))+(EN_LIGNE&&!monAl()?`<p class="note">Rejoins une alliance pour marquer des points aux événements d’alliance.</p>`:"")+bloc("BIENTÔT",bientot)+bloc("TERMINÉS",finis)+adminEv()};
+const ligneR=(i,n,p,moi_)=>`<div class="br${moi_?" moi":""}"><span>${i==1?"🥇":i==2?"🥈":i==3?"🥉":i+"."} ${n}</span><b>${fmt(p)}</b></div>`;
+function tableau(l,nom,estMoi){if(!l.length)return`<p class="mu">Personne n’a encore marqué de points.</p>`;const m=l.findIndex(estMoi);
+ return l.slice(0,10).map((x,i)=>ligneR(i+1,nom(x),x.p,estMoi(x))).join("")+(m>=10?`<p class="mu">…</p>`+ligneR(m+1,nom(l[m]),l[m].p,true):"")}
+const onglets=(l)=>`<div class="tabs2">`+l.map(([k,n])=>`<button class="${EVTAB==k?"on":""}" onclick="EVTAB='${k}';render()">${n}</button>`).join("")+`</div>`;
+function classement(e){if(e.g=="al"){if(EVTAB!="j"&&EVTAB!="m")EVTAB="a";const t=onglets([["a","Alliances"],["m","Mon alliance"],["j","Tous les joueurs"]]),a=mesEv()[e.id]?.al||monAl()||"solo";
+   return t+(EVTAB=="a"?tableau(classeAl(e),x=>x.al=="solo"?"Ton alliance":nomAl(x.al),x=>x.al==a):tableau(trier(lignes(e.id).filter(x=>EVTAB=="j"||x.al==a)),x=>x.n,x=>x.u==moiLigne()))}
+ if(e.tk=="ep"){if(!SUBS.some(s=>s[0]==EVTAB))EVTAB="gen";const s=SUBS.find(x=>x[0]==EVTAB),l=lignes(e.id).map(x=>s?{...x,p:s[2].reduce((a,k)=>a+(+x.s[k]||0),0)}:x).filter(x=>x.p>0);
+  return onglets([["gen","Général"],...SUBS.map(x=>[x[0],x[1]])])+tableau(trier(l),x=>x.n,x=>x.u==moiLigne())}
+ if(!/^c[0-3]$/.test(EVTAB))EVTAB="c"+maCatEv(e);const c=+EVTAB[1];
+ return onglets(CATS.map((x,i)=>["c"+i,x[0]+" "+x[1]]))+`<p class="mu">${CATS[c][2]}${c==maCatEv(e)?" · ta catégorie":""}</p>`+tableau(classeInd(e,c),x=>x.n,x=>x.u==moiLigne())}
+V.evp=function(){const e=trouver(EVSEL);if(!e)return`<p class="mu">Cet événement n’existe plus.</p>`;const n=maintenant(),fini=n>=e.fin,futur=n<e.deb,x=mesEv()[e.id],P=seuils(e),tot=compteur(e),pal=x?.pal||0,r=x?.p?monRang(e):0;
+ let h=`<div class="box"><div class="row"><span class="te">${e.def.e}</span><span style="flex:1"><b class="big2">${nomEv(e)}</b><br><small class="mu">${etiq(e)}</small></span></div><p>${e.def.desc}</p><p class="mu">${quand(e)}</p></div>`;
+ if(!futur){h+=`<div class="box"><div class="ql">MON SCORE</div>${li("Mes points",fmt(x?.p||0))}${e.g=="al"?li("Points de mon alliance",fmt(monTotal(e))):""}${e.def.k=="rituel"?li("Points de tout le serveur",fmt(totalTous(e))):""}${li(e.g=="al"?"Rang de mon alliance":"Mon rang",r?r+(r==1?"er":"e"):"—")}${e.tk=="ep"||e.g=="al"?"":li("Ma catégorie",CATS[maCatEv(e)][0]+" "+CATS[maCatEv(e)][1])}</div>`;
+  if(e.def.k=="civs")h+=`<div class="box"><div class="ql">CIVILISATIONS</div>${civGagnante(e).map(([c,p],i)=>ligneR(i+1,CIV[c]?CIV[c][0]:c,p,c==civ())).join("")||`<p class="mu">Aucun point pour l’instant.</p>`}</div>`}
+ if(!fini)h+=`<div class="box"><div class="ql">COMMENT MARQUER DES POINTS</div>${Object.entries(e.def.w).map(([k,m])=>`<div class="br"><span>${COMMENT[k]}</span><b>${m!=1?"×"+m:""}</b></div>`).join("")}${e.u?`<p class="mu">Combats contre les monstres : la part de tes ${TR[e.u][0]} rapporte 3 fois plus.</p>`:""}</div>`;
+ h+=`<div class="box"><div class="ql">PALIERS ${e.g=="al"?"DE L’ALLIANCE":e.def.k=="rituel"?"DU SERVEUR":""}</div>${barre(100*tot/P[2])}${P.map((v,i)=>`<div class="br"><span>${fmt(v)} points<br><small class="mu">${dg(recPalier(e,i))}</small></span><b>${i<pal?"✅ reçu":tot>=v?"atteint":"—"}</b></div>`).join("")}${palierPret(e)?`<div class="acts">${bt(`prendrePalier('${e.id}')`,"Réclamer le palier")}</div>`:""}${!x?.p&&!futur&&!fini?`<p class="mu">Marque au moins un point pour toucher les paliers.</p>`:""}</div>`;
+ h+=`<div class="box"><div class="ql">RÉCOMPENSES DU CLASSEMENT</div>${RANGS.map(([max,nom])=>`<div class="br"><span>${nom}<br><small class="mu">${dg(recRang(e,max))}</small></span></div>`).join("")}${e.tk=="ep"?`<p class="mu">Le 1er du classement général devient l’Élu d’Aethon (parchemin divin, 2 000 or, étoile sur la carte).</p>`:""}${rangPret(e)?`<div class="acts">${bt(`prendreRang('${e.id}')`,"🎁 Réclamer ma récompense de classement")}</div>`:x?.rw?`<p class="ok">Récompense de classement reçue.</p>`:""}</div>`;
+ if(!futur)h+=`<div class="box"><div class="ql">${fini?"CLASSEMENT FINAL":"CLASSEMENT ACTUEL"}</div>${classement(e)}</div>`;
+ return h};
+const LANCABLES=[["is","Spécial individuel"],["as","Spécial alliance"]];
+function adminEv(){if(!EN_LIGNE||!estAdmin())return"";return`<div class="box"><div class="ql">ADMIN · LANCER UN ÉVÉNEMENT MAINTENANT</div><div class="row"><select class="inp" id="ev_adm">${LANCABLES.map(([g,t])=>EVD[g].map(d=>`<option value="${g}:${d.k}">${t} : ${d.n}</option>`).join("")).join("")}</select>${bt("adminLancer()","Lancer","s")}</div></div>`}
+function adminLancer(){const k=$("#ev_adm")?.value;if(k)adm("ev",{k,t:maintenant()})}
+Object.assign(TITRE,{ev:"Événements",evp:"Événement"});Object.assign(GRP,{ev:"ville",evp:"ville"});
+COTE_BTN.unshift(()=>{const n=instances().filter(e=>mesEv()[e.id]&&aReclamer(e)).length;return`<button onclick="aller('ev')">🎯<small>Événements</small>${n?`<i>${n}</i>`:""}</button>`});
+/* l’ancienne tuile « Événements » de l’alliance disparaît */
+const alliEv=V.alli;V.alli=function(){let h=alliEv().replace(/<div class="tu" onclick="view='al_ev';render\(\)">.*?<\/div>/,"");if(S.al?.en){const n=aAider().length;h=h.replace(/(view='al_aide';render\(\)"><span class="te">🤝<\/span><b>Aides<\/b><small>)[^<]*<\/small>(<i>[^<]*<\/i>)?/,(m,a)=>a+(n?n+" demande(s)":"à jour")+"</small>"+(n?`<i>${n}</i>`:""))}return h};
+V.al_ev=V.ev;
+/* ---------- synchronisation ---------- */
+function menageEv(){const n=maintenant();for(const[id,x]of Object.entries(mesEv()))if(n-(x.fin||0)>21*J){delete mesEv()[id];if(EN_LIGNE&&compte)fbdb.ref("evenements/"+id+"/j/"+moi()).set(null).catch(()=>{})}}
+function annoncerFins(){if(EN_LIGNE&&!EVS_PRET)return;for(const e of instances()){const x=mesEv()[e.id];if(x&&x.p&&!x.dit&&maintenant()>=e.fin){x.dit=1;if(aReclamer(e)){mail("sys",nomEv(e)+" est terminé",["Des récompenses t’attendent : bouton Événements sur le côté."]);calcRS()}save()}}}
+let tickEv=0;
+setInterval(()=>{if(!S||!S.b||(EN_LIGNE&&(!compte||coupe)))return;tickEv++;suivre();pousser();if(EN_LIGNE)majAides();majCote();
+ const n=maintenant();document.querySelectorAll("[data-fin]").forEach(e=>e.textContent=durE(+e.dataset.fin-n));
+ if(tickEv%10==3){annoncerFins();menageEv()}},1000);
+const evJoint=rejoindreCarte;rejoindreCarte=function(){evJoint();
+ fbdb.ref("evenements").on("value",s=>{EVS=s.val()||{};const premier=!EVS_PRET;EVS_PRET=true;
+  if(premier){for(const[id,x]of Object.entries(mesEv()))if(x.p&&!(EVS[id]?.j?.[moi()]?.p>=x.p)&&maintenant()-x.fin<21*J)SALE.add(id);calcRS()}
+  if((view=="ev"||view=="evp")&&!document.activeElement?.matches?.("input,select"))render();majCote()})};
+
+/* ===== LE TRÔNE EN ENTIER (page « Les 5 Trônes ») : Cour d’Aethon, Paroles de Kael-Vorn, Épreuves ===== */
+const lordT=()=>MONDE.trone?.lord||null;
+const suisLord=()=>!!compte&&lordT()?.u==moi();
+/* la Cour est dissoute dès que le Seigneur change */
+const cour=()=>{const c=MONDE.cour;return c&&c.s==lordT()?.u?c:{}};
+const tienPoste=k=>!!compte&&cour()[k]?.u==moi();
+const paroles=()=>MONDE.paroles||{};
+const paixActive=()=>{const p=paroles().paix;return p&&p.fin>maintenant()?p:null};
+const guerreCiv=()=>{const n=maintenant();for(const[t,g]of Object.entries(paroles().hist||{}))if(g?.k=="guerre"&&+t<=n&&n<+t+EVPAR.guerre.h*H)return{...g,fin:+t+EVPAR.guerre.h*H};return null};
+const epreuvesEnCours=()=>instances().find(e=>e.tk=="ep"&&actif(e));
+const saison=()=>admin().debut||1;
+const joueurs=()=>[{u:moi(),n:compte.pseudo,c:civ()},...Object.entries(AUTRES).map(([u,a])=>({u,n:a.n,c:a.c}))];
+const gouvernes=()=>Object.entries(paroles().gouv||{}).filter(([,g])=>g&&g.by==lordT()?.u);
+/* ---------- effets ---------- */
+let SIGT="";
+function majCour(){if(!compte||!MONDE_PRET)return;const c={},g=guerreCiv();for(const k of["mar","int","main","mage"])if(tienPoste(k))c[k]="Moi";
+ S.cour=c;S.guerre=g&&[g.c1,g.c2].includes(civ())?g.fin:0;
+ const sig=JSON.stringify([c,S.guerre,S.lord,gouvernes().filter(([,x])=>x.u==moi()).length]);if(sig!=SIGT){SIGT=sig;calcRS();save()}
+ /* Grâce : mes morts du dernier combat reviennent */
+ const gr=paroles().grace;if(gr&&gr.u==moi()&&gr.t>(S.graceVue||0)&&maintenant()-gr.t<14*J){S.graceVue=gr.t;const d=S.dern;
+  if(d&&maintenant()-d.t<7*J){let n=0;for(const id in d.tr){S.tr[id]=S.tr[id]||[0,0,0,0,0];d.tr[id].forEach((v,r)=>{S.tr[id][r]+=v;n+=v})}S.dern=null;mail("sys","Grâce de Kael-Vorn",["Le Seigneur t’a accordé sa grâce : "+fmt(n)+" soldats perdus reviennent."])}
+  else mail("sys","Grâce de Kael-Vorn",["Le Seigneur t’a accordé sa grâce, mais tu n’avais aucune perte à annuler."]);save()}}
+const calcCour=calcRS;calcRS=function(){calcCour();if(!EN_LIGNE||!compte||!MONDE_PRET)return;const o=S.rs;if(gouvernes().some(([,g])=>g.u==moi()))o.prod=(o.prod||0)+.1};
+/* Haut Mage : les rituels de la civilisation durent 30 % plus longtemps */
+const ritMage=ritual;ritual=function(j){const avant=S.ra;ritMage(j);const m=cour().mage;if(!avant&&S.ra&&m&&(m.c||"")==civ()){S.ra.left*=1.3;S.ra.tot*=1.3;save();render()}};
+/* mémorise les morts (soldats qui ne sont ni revenus ni à l’hôpital) */
+function noterMorts(m){if(Object.values(m).some(l=>l.some(v=>v>0)))S.dern={t:maintenant(),tr:m}}
+const armeeTot=()=>{const o={};for(const id in TR)o[id]=[0,1,2,3,4].map(r=>(S.tr?.[id]?.[r]||0)+(S.wd?.[id]?.[r]||0));return o};
+const avecMorts=f=>function(...a){const x=armeeTot(),r=f.apply(this,a),y=armeeTot(),m={};for(const id in x)m[id]=x[id].map((v,i)=>Math.max(0,v-y[id][i]));noterMorts(m);return r};
+resolveMarch=avecMorts(resolveMarch);encaisser=avecMorts(encaisser);
+const perdreC=perdre;perdre=function(tr,frac){const av=cloner(tr),w=cloner(S.wd||{}),r=perdreC(tr,frac),m={};for(const id in av)m[id]=av[id].map((n,i)=>Math.max(0,n-(tr[id]?.[i]||0)-((S.wd?.[id]?.[i]||0)-(w[id]?.[i]||0))));noterMorts(m);return r};
+/* Paix : aucune attaque entre les deux alliances désignées */
+const alDe=u=>Object.keys(ALS).find(a=>ALS[a].membres?.[u])||null;
+function enPaix(d){const p=paixActive(),a=monAl();return!!(p&&a&&d&&((p.a==a&&p.b==d)||(p.b==a&&p.a==d)))}
+const msgPaix=()=>"Cessez-le-feu imposé par le Seigneur jusqu’au "+dateTxt(paixActive().fin)+".";
+const blocagePaix=blocageM;blocageM=function(c){const d=c.k=="pvp"?alDe(c.uid):tenant(c.i);return enPaix(d)?msgPaix():blocagePaix(c)};
+const attaquerPaix=attaquerJoueur;attaquerJoueur=function(u){if(enPaix(alDe(u)))return toast(msgPaix());attaquerPaix(u)};
+/* Main du Seigneur : voit les troupes de chaque ville */
+const ficheMain=ficheJoueur;ficheJoueur=function(u){ficheMain(u);if(!tienPoste("main")||!AUTRES[u])return;const d=defense(u),x=$("#md h3")?.parentElement;if(!x)return;
+ const l=Object.entries(d.tr).flatMap(([id,v])=>v.map((n,r)=>n?TR[id][0]+" R"+(r+1)+" : "+fmt(n):"")).filter(Boolean);
+ x.insertAdjacentHTML("beforeend",`<div class="note">👁️ Main du Seigneur<br>${l.join("<br>")||"Aucune troupe dans la ville."}<br><small>Armées en marche : ${AUTRES[u].m.filter(m=>m.fin>maintenant()).length}</small></div>`)};
+/* Élu d’Aethon : étoile sur la carte */
+function elu(){const l=instances().filter(e=>e.tk=="ep"&&maintenant()>=e.fin).sort((a,b)=>b.fin-a.fin)[0];return l?classeInd(l,0)[0]?.u||null:null}
+const recevoirElu=recevoir;recevoir=function(v){recevoirElu(v);const e=elu();if(e&&AUTRES[e])AUTRES[e].n="🌟"+AUTRES[e].n};
+const dessinGouv=dessinerLieux;dessinerLieux=function(g,X,Y,W,Ht,texte){dessinGouv(g,X,Y,W,Ht,texte);if(!EN_LIGNE||ZM<5)return;for(const[k,x]of gouvernes()){const L=LIEUX[+k.slice(1)];if(L)texte("⚜️ Gouverneur : "+propre(x.n),L.x+.5,L.y+L.c/2+22/ZM)}};
+/* ---------- nommer, parler ---------- */
+const pDroit=()=>{if(suisLord())return true;toast("Réservé au Seigneur d’Aethon.");return false};
+const ecrire=(p,v)=>fbdb.ref("monde/"+p).set(v).catch(echec);
+function nommerC(k,u){if(!pDroit())return;const c={...cour(),s:moi()},j=joueurs().find(x=>x.u==u);
+ for(const p of["mar","int","main","mage"])if(c[p]?.u==u)delete c[p];if(j)c[k]={u,n:j.n,c:j.c};else delete c[k];document.activeElement?.blur();ecrire("cour",c).then(()=>{toast("Cour mise à jour");render()})}
+const val=id=>$("#"+id)?.value||"";
+const attenteP=(k,ms)=>{const t=paroles().cd?.[k]||0;return t&&maintenant()-t<ms?t+ms:0};
+function paroleP(k){if(!pDroit())return;const n=maintenant();document.activeElement?.blur();
+ if(k=="paix"){const a=val("pa_a"),b=val("pa_b");if(!a||!b||a==b)return toast("Choisis deux alliances différentes.");if(attenteP("paix",7*J))return toast("Une fois par semaine.");
+  Promise.all([ecrire("paroles/paix",{a,b,t:n,fin:n+12*H}),ecrire("paroles/cd/paix",n)]).then(()=>{toast("Paix de 12 h imposée");render()})}
+ if(k=="guerre"){const c1=civ(),c2=val("gu_c");if(!c2||c2==c1)return toast("Choisis une civilisation ennemie.");if(paroles().cd?.guerre==saison())return toast("Une seule déclaration de guerre par saison.");
+  Promise.all([ecrire("paroles/hist/"+n,{k:"guerre",c1,c2}),ecrire("paroles/cd/guerre",saison())]).then(()=>{toast("La guerre est déclarée : 48 h");render()})}
+ if(k=="grace"){const u=val("gr_u");if(!u)return;if(attenteP("grace",7*J))return toast("Une fois par semaine.");
+  Promise.all([ecrire("paroles/grace",{u,t:n}),ecrire("paroles/cd/grace",n)]).then(()=>{toast("Grâce accordée");render()})}
+ if(k=="gouv"){const i=val("go_l"),u=val("go_u"),j=joueurs().find(x=>x.u==u);if(!i||!j)return;ecrire("paroles/gouv/"+i,{u,n:j.n,by:moi()}).then(()=>{toast(j.n+" gouverne "+LIEUX[+i.slice(1)].n);render()})}
+ if(k=="epr"){if(epreuvesEnCours())return toast("Les Épreuves sont déjà en cours.");if(paroles().cd?.epr==saison()&&!estAdmin())return toast("Une seule fois par saison.");
+  Promise.all([ecrire("paroles/hist/"+n,{k:"epr"}),ecrire("paroles/cd/epr",saison())]).then(()=>{toast("Les Épreuves d’Aethon commencent : 5 jours");render()})}}
+const revoquerG=k=>{if(pDroit())ecrire("paroles/gouv/"+k,null).then(render)};
+const voirEpr=()=>{const e=instances().filter(e=>e.tk=="ep").sort((a,b)=>b.deb-a.deb)[0];if(!e)return;EVSEL=e.id;EVTAB="gen";aller("evp")};
+/* ---------- écran ---------- */
+const opt=(l,sel)=>l.map(([v,t])=>`<option value="${String(v).replace(/[^\w:-]/g,"")}" ${v==sel?"selected":""}>${t}</option>`).join("");
+function panneauCour(){const lord=suisLord(),c=cour(),J_=joueurs(),r=(a,b)=>`<div class="br"><span>${a}</span><b>${b}</b></div>`;
+ let h=`<h3>La Cour d’Aethon</h3>`+(lord?`<p class="mu">Tu es le Seigneur : nomme ou révoque quand tu veux.</p>`:`<p class="mu">Nommée par le Seigneur d’Aethon. Elle est dissoute quand le trône change de mains.</p>`);
+ h+=POSTES.map(([p,n,e])=>{const eff=p=="mage"?"rituels de sa civilisation 30 % plus longs":p=="main"?"voit les troupes de toutes les villes":e;return`<div class="cd row"><span>${n}<br><small class="mu">${eff}</small></span>${lord?`<select class="sel" onchange="nommerC('${p}',this.value)">${opt([["","Vacant"],...J_.map(j=>[j.u,j.n])],c[p]?.u||"")}</select>`:`<b>${c[p]?propre(c[p].n):"Vacant"}</b>`}</div>`}).join("");
+ const px=paixActive(),g=guerreCiv(),gv=gouvernes(),cd=(k,ms)=>attenteP(k,ms)?`<p class="mu">Disponible le ${dateTxt(attenteP(k,ms))}.</p>`:"";
+ h+=`<h3>Paroles de Kael-Vorn</h3><div class="box">${r("Paix imposée",px?nomAl(px.a)+" · "+nomAl(px.b):"aucune")}${r("Guerre des civilisations",g?(CIV[g.c1]?.[0]||"")+" contre "+(CIV[g.c2]?.[0]||""):"aucune")}${gv.map(([k,x])=>r("Gouverneur de "+LIEUX[+k.slice(1)]?.n,propre(x.n)+(lord?` <button class="s" onclick="revoquerG('${k.replace(/\W/g,"")}')">✕</button>`:""))).join("")}</div>`;
+ if(lord){const als=Object.entries(ALS).map(([id,v])=>[id,nomSur(v.nom)]),villes=LIEUX.map((l,i)=>[l,i]).filter(([l])=>l.k=="ville"&&l.civ=="cendres").map(([l,i])=>["l"+i,l.n+" ("+l.x+", "+l.y+")"]);
+  h+=`<div class="box"><b>🕊️ Paix</b><p class="mu">Cessez-le-feu de 12 h entre deux alliances. Une fois par semaine.</p>${als.length>1?`<div class="row"><select class="sel" id="pa_a">${opt(als)}</select><select class="sel" id="pa_b">${opt(als,als[1][0])}</select></div>${cd("paix",7*J)}<button onclick="paroleP('paix')">Imposer la paix</button>`:`<p class="mu">Il faut au moins deux alliances.</p>`}</div>
+  <div class="box"><b>🔥 Guerre</b><p class="mu">Ta civilisation contre une autre : +10 % ATK et DEF pour les deux pendant 48 h, avec un classement. Une fois par saison.</p><select class="sel" id="gu_c">${opt(Object.keys(CIV).filter(k=>k!=civ()).map(k=>[k,CIV[k][0]]))}</select> <button onclick="paroleP('guerre')">Déclarer la guerre</button></div>
+  <div class="box"><b>✨ Grâce</b><p class="mu">Annule les morts du dernier combat d’un joueur. Une fois par semaine.</p><select class="sel" id="gr_u">${opt(J_.map(j=>[j.u,j.n]))}</select> ${cd("grace",7*J)}<button onclick="paroleP('grace')">Accorder la grâce</button></div>
+  <div class="box"><b>⚜️ Gouvernance</b><p class="mu">Nomme le gouverneur d’une ville de la Zone des Cendres : son nom s’affiche sur la carte, +10 % de production.</p><div class="row"><select class="sel" id="go_l">${opt(villes)}</select><select class="sel" id="go_u">${opt(J_.map(j=>[j.u,j.n]))}</select></div><button onclick="paroleP('gouv')">Nommer</button></div>`}
+ const ep=epreuvesEnCours(),passees=instances().some(e=>e.tk=="ep"),e=elu(),nomE_=e?(e==moi()?"Toi":AUTRES[e]?.n||"un joueur"):null;
+ h+=`<h3>Épreuves d’Aethon</h3><div class="box"><p class="mu">5 jours, plusieurs classements : PVP, construction, récolte, chasse, alliance, et un général. Une fois par saison.</p>${nomE_?r("Élu d’Aethon",nomE_):""}${ep?r("En cours",`fin dans <span data-fin="${ep.fin}">${durE(ep.fin-maintenant())}</span>`):""}${passees?`<button onclick="voirEpr()">Voir le classement</button>`:""}${!ep&&(lord||estAdmin())?`<button onclick="paroleP('epr')">Lancer les Épreuves</button>`:""}${!ep&&!lord&&!passees?`<p class="mu">Elles seront lancées par le Seigneur.</p>`:""}</div>`;
+ return h}
+const troneCour=V.trone;V.trone=function(){const h=troneCour();return!EN_LIGNE||!compte?h:h.replace(/<p class="mu">La Cour, les Paroles[^<]*<\/p>/,"")+panneauCour()};
+/* admin : couronne d’essai pour tester la Cour sans bataille */
+function couronneTest(){ecrire("trone/lord",{u:moi(),n:compte.pseudo,c:civ(),al:monAl()||"u:"+moi()}).then(()=>{toast("Tu es Seigneur d’Aethon (essai)");render()})}
+const adminCour=V.admin;V.admin=function(){const h=adminCour();return!estAdmin()?h:h+`<div class="box"><b>Essai du Trône</b><div class="mu">Pour tester la Cour et les Paroles sans livrer la bataille.</div><div class="zb wrap">${bt("couronneTest()","Me donner la couronne")}${lordT()?bt("ecrire('trone/lord',null).then(render)","Trône vacant","s"):""}</div></div>`};
+admRaz=function(){if(!confirm("Remettre le monde à zéro ? Villes, forteresses, palais, Trône, Cour et Paroles redeviennent neutres."))return;Promise.all(["admin/fort","admin/palais","admin/trone","admin/ev","lieux","zone","trone","rel","cour","paroles"].map(k=>fbdb.ref("monde/"+k).set(null))).then(()=>toast("Monde remis à zéro")).catch(echec)};
+const courJoint=rejoindreCarte;rejoindreCarte=function(){courJoint();setInterval(()=>{if(!coupe){majCour();if(view=="trone"&&!document.activeElement?.matches?.("input,select")){const s=JSON.stringify([MONDE.cour,MONDE.paroles,lordT()]);if(s!=VUE_T){VUE_T=s;render()}}}},1000)};
+let VUE_T="";
+/* en ligne, l’ancien panneau solo du Trône ne doit plus recouvrir le vrai */
+const majKvSolo=majKv;majKv=function(){if(!EN_LIGNE)majKvSolo()};
+/* un menu déroulant ouvert n’est pas refermé par le rafraîchissement */
+const rendreSel=render;render=function(){const a=document.activeElement;if(a?.tagName=="SELECT"&&view==VUE&&$("#v").contains(a))return;rendreSel()};
 
 </script></body></html>
