@@ -1870,7 +1870,7 @@ const menuSansCompte=V.plus;V.plus=function(){return menuSansCompte()+(compte?`<
 /* ===== DÉMARRAGE ===== */
 function lancerJeu(){let last=Date.now(),n5=0;
  setInterval(()=>{if(coupe)return;const n=Date.now();advance((n-last)/1000*S.mult);last=n;n5++;
-  if(done.length){mail("sys",done.length>1?"Terminé ("+done.length+")":"Terminé : "+done[0],done.length>1?done.slice():[]);toast("Terminé : "+done.join(", "));done=[];render()}else{upd();if(n5%10==0)render()}if(n5%5==0)save()},1000);
+  if(done.length){mail("sys",done.length>1?"Terminé ("+done.length+")":"Terminé : "+done[0],done.length>1?done.slice():[]);toast("Terminé : "+done.join(", "));done=[];render()}else{upd();if(n5%10==0&&view!="trone"&&!(view=="map"&&MSEL!=null))render()}if(n5%5==0)save()},1000);
  calcRS();peupler();addEventListener("beforeunload",save);render()}
 if(EN_LIGNE){S=fresh();calcRS();peupler();render();ouvrirEnLigne()} // partie provisoire cachée derrière l’écran de connexion
 else{try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
@@ -2355,11 +2355,21 @@ function arriveTrone(p){const a=monAl()||"u:"+moi();let msg="",ok=false,perte=0;
 function envoyerTrone(){if(!fenetre("trone")&&!["melee","prep","def"].includes(MONDE.trone?.ph))return toast("Trône fermé.");if(wdist(cible("l"+ITR))<0)return toast("Inaccessible : la Zone des Cendres est fermée.");composerM("trone","l"+ITR)}
 function panneauTrone(){const t=MONDE.trone,n=maintenant(),lig2=(x,y)=>`<div class="br"><span>${x}</span><b>${y}</b></div>`,enCours=t&&["melee","prep","def"].includes(t.ph);
  let h=`<b class="big2">Kael-Vorn</b>`+lig2("Seigneur d’Aethon",t?.lord?propre(t.lord.n)+" ["+nomAl(t.lord.al)+"]":"Trône vacant")+lig2("Fenêtre",etatOuverture("trone"));
- if(enCours){h+=lig2("Phase",PHT[t.ph]);if(t.ph!="def")h+=lig2("Temps restant",hms(Math.max(0,t.t+6e5-n)/1000));h+=lig2("Sur le trône",t.occ?propre(t.occ.n)+" ["+nomAl(t.occ.al)+"]":"Personne")+lig2("Garnison",fmt(Object.values(t.gar||{}).reduce((s,g)=>s+g.f,0)));
+ if(enCours){h+=`<button onclick="envoyerTrone()">⚔️ Envoyer une armée</button>`+(GARN().trone?`<button class="s" onclick="rappeler('trone')">Rappeler mes troupes</button>`:"");h+=lig2("Phase",PHT[t.ph]);if(t.ph!="def")h+=lig2("Temps restant",hms(Math.max(0,t.t+6e5-n)/1000));h+=lig2("Sur le trône",t.occ?propre(t.occ.n)+" ["+nomAl(t.occ.al)+"]":"Personne")+lig2("Garnison",fmt(Object.values(t.gar||{}).reduce((s,g)=>s+g.f,0)));
   if(t.ph=="melee")h+=Object.values(t.cum||{}).sort((a,b)=>b.s-a.s).slice(0,4).map(e=>lig2(propre(e.n),hms(e.s/1000))).join("");
-  else h+=lig2("Challenger",propre(t.chal?.n))+lig2("Tenu (1 h)",hms((t.tot||0)/1000))+lig2("Contestation (10 min)",hms((t.suite||0)/1000))+lig2("Présence du Challenger (10 min)",hms((t.perso||0)/1000));
-  h+=`<button onclick="envoyerTrone()">⚔️ Envoyer une armée</button>`+(GARN().trone?`<button class="s" onclick="rappeler('trone')">Rappeler mes troupes</button>`:"")}
+  else h+=lig2("Challenger",propre(t.chal?.n))+lig2("Tenu (1 h)",hms((t.tot||0)/1000))+lig2("Contestation (10 min)",hms((t.suite||0)/1000))+lig2("Présence du Challenger (10 min)",hms((t.perso||0)/1000));}
  return h+`<button class="s" onclick="teleporter()">${presTrone()?"🌀 Revenir chez moi":"🌀 Téléporter ma ville au trône"}</button>`}
+/* met à jour un panneau sans recréer ses boutons : sinon un appui pendant le rafraîchissement est perdu */
+const cleN=n=>n.nodeName+"|"+(n.nodeType==1?n.className+"|"+(n.getAttribute("onclick")||""):"");
+function retoucher(a,b){let x=a.firstChild;
+ for(const y of [...b.childNodes]){let z=x;while(z&&cleN(z)!=cleN(y))z=z.nextSibling;
+  if(!z){a.insertBefore(y,x);continue}
+  while(x!=z){const s=x.nextSibling;x.remove();x=s}
+  if(z.nodeType!=1){if(z.nodeValue!=y.nodeValue)z.nodeValue=y.nodeValue}
+  else{for(const{name}of [...z.attributes])if(!y.hasAttribute(name))z.removeAttribute(name);for(const{name,value}of y.attributes)if(z.getAttribute(name)!=value)z.setAttribute(name,value);retoucher(z,y)}
+  x=z.nextSibling}
+ while(x){const s=x.nextSibling;x.remove();x=s}}
+function majPanneau(k){const h=panneauTrone(),t=document.createElement("template");t.innerHTML=h;retoucher(k,t.content)}
 const troneSolo=V.trone;V.trone=function(){if(!EN_LIGNE)return troneSolo();const r=(x,y)=>`<div class="br"><span>${x}</span><b>${y}</b></div>`;
  let h=`<div class="box" id="kvp">${panneauTrone()}</div><h3>Calendrier</h3><div class="box">${r("Serveur ouvert le",admin().debut?new Date(admin().debut).toLocaleDateString("fr-FR"):"pas encore")}${r("Forteresses (semaine 6)",etatOuverture("fort"))}${r("Palais (dès semaine 7, "+JOUR_FEN.palais.n+")",etatOuverture("palais"))}${r("Kael-Vorn (dès semaine 8, "+JOUR_FEN.trone.n+")",etatOuverture("trone"))}${r("Zone des Cendres",zoneATous()?"ouverte à tous":MONDE.zone?"réservée aux forteresses jusqu’au "+dateTxt(MONDE.zone.t+AVANCE_FORT):"fermée")}</div><h3>Les 4 palais</h3>`;
  LIEUX.forEach((l,i)=>{if(l.k!="palais")return;h+=`<div class="cd" onclick="voirCible('l${i}')"><b>${l.n}</b> <span>${nomAl(maitre(i))}</span><br><small class="mu">${PALB[l.civ][l.civ==civ()?3:2]}</small></div>`});
@@ -2387,7 +2397,10 @@ TITRE.admin="Admin";
 function mesLieux(){if(!MONDE_PRET||!ALS_PRET)return;const a=monAl(),h={};if(a)LIEUX.forEach((l,i)=>{if(maitre(i)==a)h[i]=1});
  const L=MONDE.trone?.lord;S.lord=L?(L.u==compte.uid?"moi":null):null;S.kv=null;S.sg={};S.ral=null;
  if(JSON.stringify(h)!=JSON.stringify(S.held||{})){S.held=h;DK="";calcRS();save()}}
-function rafraichir(){terrVer++;mesLieux();if(["map","trone","admin","al_guerre","al_membres"].includes(view)&&!PT.size&&!document.activeElement?.matches?.("input,select")){render();if(view=="map")dessiner()}}
+let VU_M="";
+const resumeMonde=()=>JSON.stringify([view,MSEL,{...MONDE,trone:[MONDE.trone?.ph,MONDE.trone?.lord]},Object.entries(ALS).map(([a,v])=>[a,{...v,membres:Object.keys(v.membres||{})}])]);
+function rafraichir(){if(view=="trone"||view=="map"&&MSEL!=null){const s=resumeMonde();if(s==VU_M){const k=$("#kvp");if(k)majPanneau(k);return}VU_M=s}terrVer++;mesLieux();if(["map","trone","admin","al_guerre","al_membres"].includes(view)&&!PT.size&&!document.activeElement?.matches?.("input,select")){render();if(view=="map")dessiner()}}
+const rendreMonde=render;render=function(){rendreMonde();VU_M=resumeMonde()};
 const carteMonde=rejoindreCarte;rejoindreCarte=function(){carteMonde();
  S.ral=null;S.sg={};S.kv=null;
  fbdb.ref("monde").on("value",s=>{MONDE=s.val()||{};MONDE_PRET=true;rafraichir();majGarnisons()});
@@ -2395,7 +2408,7 @@ const carteMonde=rejoindreCarte;rejoindreCarte=function(){carteMonde();
  let n=0;setInterval(()=>{if(coupe)return;n++;mesLieux();majRallyes();majGarnisons();majTrone();majBandeau();
   if(n%3==0){resoudreRallyes();majPalais()}if(n%20==0){envoyerXP()}if(n%60==5)revenusTerritoire();
   if(view=="al_guerre"&&!document.activeElement?.matches?.("input,select"))render();
-  const k=$("#kvp");if(k&&EN_LIGNE){const h=panneauTrone();if(k._h!=h)k.innerHTML=k._h=h}},1000)};
+  const k=$("#kvp");if(k&&EN_LIGNE)majPanneau(k)},1000)};
 /* bandeau : rallye à rejoindre, bataille du trône */
 function majBandeau(){if(!EN_LIGNE)return;let e=$("#bd2");if(!e){e=document.createElement("div");e.id="bd2";e.style.cssText="position:fixed;left:8px;right:8px;bottom:calc(68px + env(safe-area-inset-bottom,0px));z-index:18;background:#8a1f1a;color:#fff;border-radius:12px;padding:8px 12px";document.body.appendChild(e)}
  const n=maintenant(),L=[];rallyes().forEach(([,r])=>{if(!r.res&&n<r.dep&&!r.parts?.[moi()])L.push(`<div onclick="aller('al_guerre')">📣 Rallye de ${propre(r.n)} sur ${texteSur(r.nom)} · ${hms((r.dep-n)/1000)} ›</div>`)});
@@ -2686,7 +2699,7 @@ const recevoirElu=recevoir;recevoir=function(v){recevoirElu(v);const e=elu();if(
 const dessinGouv=dessinerLieux;dessinerLieux=function(g,X,Y,W,Ht,texte){dessinGouv(g,X,Y,W,Ht,texte);if(!EN_LIGNE||ZM<5)return;for(const[k,x]of gouvernes()){const L=LIEUX[+k.slice(1)];if(L)texte("⚜️ Gouverneur : "+propre(x.n),L.x+.5,L.y+L.c/2+22/ZM)}};
 /* ---------- nommer, parler ---------- */
 const pDroit=()=>{if(suisLord())return true;toast("Réservé au Seigneur d’Aethon.");return false};
-const ecrire=(p,v)=>fbdb.ref("monde/"+p).set(v).catch(echec);
+const ecrire=(p,v)=>fbdb.ref("monde/"+p).set(v).catch(e=>{echec();throw e});
 function nommerC(k,u){if(!pDroit())return;const c={...cour(),s:moi()},j=joueurs().find(x=>x.u==u);
  for(const p of["mar","int","main","mage"])if(c[p]?.u==u)delete c[p];if(j)c[k]={u,n:j.n,c:j.c};else delete c[k];document.activeElement?.blur();ecrire("cour",c).then(()=>{toast("Cour mise à jour");render()})}
 const val=id=>$("#"+id)?.value||"";
