@@ -1521,7 +1521,7 @@ V.al_aide=page(a=>{let h=`<div class="box"><div class="ql">DEMANDES DES MEMBRES<
 const qts=()=>`<div class="chips">`+[1e4,1e5,1e6,1e7].map(n=>`<button class="chip ${DQ==n?"on":""}" onclick="DQ=${n};render()">${fmt(n)}</button>`).join("")+`</div>`;
 V.al_coffre=page(a=>`<p class="mu">Choisis la quantité, puis donne ou retire.</p>${qts()}<div class="box">`+COF.map(k=>`<div class="row"><span>${RI[k]} ${k}<br><small class="mu">coffre ${fmt(a.cof[k])} · toi ${fmt(S.r[k])}</small></span><span>${bt(`donner('${k}')`,"Donner")} ${peut(2)||a.ch?bt(`retirer('${k}')`,"Retirer","s"):""}</span></div>`).join("")+`</div><div class="box">${li("Tes dons au total",fmt(a.don))}${li("Tes points d’alliance",fmt(a.pa))}${a.rang==4?`<div class="row"><span>Limite de retrait (officiers)</span><select class="sel" onchange="this.blur();A().lim=+this.value;save()">${[1e5,1e6,1e7].map(n=>`<option value="${n}" ${a.lim==n?"selected":""}>${fmt(n)}</option>`).join("")}</select></div>`:""}</div>`+bt("for(const k of COF)A().cof[k]+=k=='cristaux'?1e5:6e8;save();render()","Test : remplir le coffre","s"));
 V.al_rech=page(a=>{let h=`<p class="mu">Payées par le coffre, profitent à tous. Lancement : Général ou Chef.</p>`;
- if(a.rq){const d=AR.find(x=>x[0]==a.rq.id);h+=`<div class="box"><div class="row"><b>${d[1]}</b><span data-arq>${hms(a.rq.left)}</span></div>${barre(100-100*a.rq.left/a.rq.tot)}${bt("A().rq.left=0;advance(1);render()","Test : terminer","s")}</div>`}
+ if(a.rq){const d=AR.find(x=>x[0]==a.rq.id);h+=`<div class="box"><div class="row"><b>${d[1]}</b><span data-arq>${hms(a.rq.left)}</span></div>${barre(100-100*a.rq.left/a.rq.tot)}${bt("alTestFinir()","Test : terminer","s")}</div>`}
  let br="";AR.forEach(([id,n,b,st,nv])=>{if(b!=br){br=b;h+=`<div class="ql">BRANCHE ${b.toUpperCase()}</div>`}const l=a.rc[id]||0,x=nv[l],eff=v=>st.map(([,nom,neg],j)=>`${nom} ${neg?"−":"+"}${v[j]} %`).join(" · ");
   h+=`<div class="cd"><div class="row"><b>${n}</b><span class="mu">niv. ${l}/${nv.length}</span></div>${l?`<div class="ok">Actif : ${eff(nv[l-1][0])}</div>`:""}`;
   if(x){const c=coutR(x[1]);h+=`<div class="mu">Suivant : ${eff(x[0])}<br>${Object.entries(c).map(([k,v])=>`<span class="${a.cof[k]>=v?"":"bad"}">${RI[k]} ${fmt(v)}</span>`).join(" ")}</div><div class="row"><span class="mu">${a.lv<x[2]?"Alliance niv. "+x[2]+" requis":""}</span>${bt(`lancerAR('${id}')`,"Lancer","",a.lv<x[2]||!!a.rq||!peut(3))}</div>`}h+=`</div>`});
@@ -2085,13 +2085,14 @@ const carteRejointe=rejoindreCarte;rejoindreCarte=function(){carteRejointe();
  setInterval(()=>{if(S.al?.en){alSuivre();fbdb.ref("alliances/"+S.al.en+"/membres/"+compte.uid).set(moiMembre()).catch(()=>{})}},60000)};
 /* ----- sans bots, coffre et recherches communs ----- */
 function sansBots(a){a.m=[];a.cand=[];a.dem=[];a.chat=a.chat.filter(c=>c.id||c.q=="Moi"||c.q=="Coffre")}
-function alTresor(t){const a=A(),av=JSON.stringify(a.rc);t=t||{};for(const k of COF)a.cof[k]=+t.cof?.[k]||0;
+function alTresor(t){const a=A(),av=JSON.stringify(a.rc),enCours=a.rq?.id,nivAvant=a.rc[enCours]||0;t=t||{};for(const k of COF)a.cof[k]=+t.cof?.[k]||0;
  a.rc={};for(const d of AR)if(t.rc?.[d[0]])a.rc[d[0]]=+t.rc[d[0]];
  a.rq=t.rq?{id:t.rq.id,left:(t.rq.fin-maintenant())/1000}:null;if(a.rq&&!AR.some(d=>d[0]==a.rq.id))a.rq=null;
- if(JSON.stringify(a.rc)!=av){calcRS();save()}}
+ if(JSON.stringify(a.rc)!=av){calcRS();save()}
+ if(enCours&&(a.rc[enCours]||0)>nivAvant){const d=AR.find(x=>x[0]==enCours);if(d){evPts("rech",500);mail("sys","Recherche d’alliance terminée",[d[1]+" niv. "+a.rc[enCours]]);toast("Recherche d’alliance terminée : "+d[1]+" niv. "+a.rc[enCours])}}}
 /* toute modification passe par là : deux joueurs en même temps ne s’écrasent pas */
 function alTx(fn){return fbdb.ref("alliances/"+S.al.en+"/tresor").transaction(t=>{t=t||{};t.cof=t.cof||{};t.rc=t.rc||{};
- if(t.rq&&t.rq.fin<=maintenant()){t.rc[t.rq.id]=(t.rc[t.rq.id]||0)+1;t.rq=null}fn(t);return t}).catch(alErr)}
+ const clore=()=>{if(t.rq&&t.rq.fin<=maintenant()){const n=(t.rc[t.rq.id]||0)+1;t.rc[t.rq.id]=n;t.xp=(t.xp||0)+10000*Math.pow(2,n);t.rq=null}};clore();fn(t);clore();return t}).catch(alErr)}
 const ALoc=A;A=function(){const a=ALoc();if(a?.en)sansBots(a);return a};
 const auCoffre=(f,k)=>{const a=A();if(!a?.en)return f(k);const b=a.cof[k];f(k);const d=a.cof[k]-b;if(d)alTx(t=>t.cof[k]=Math.max(0,(t.cof[k]||0)+d))};
 const donnerL=donner;donner=k=>auCoffre(donnerL,k);
@@ -2102,7 +2103,8 @@ const lancerL=lancerAR;lancerAR=function(id){const a=A();if(!a.en)return lancerL
  const d=AR.find(x=>x[0]==id),l=a.rc[id]||0,nv=d[4][l];if(a.rq)return toast("Une recherche d’alliance est déjà en cours.");if(!nv||a.lv<nv[2])return;
  const c=coutR(nv[1]);if(Object.entries(c).some(([k,n])=>a.cof[k]<n))return toast("Le coffre n’a pas assez de ressources.");
  alTx(t=>{if(t.rq||(t.rc[id]||0)!=l||Object.entries(c).some(([k,n])=>(t.cof[k]||0)<n))return;for(const[k,n]of Object.entries(c))t.cof[k]-=n;t.rq={id,fin:maintenant()+DREC[l]*1000/(S.mult||1)}})};
-const finL=finAR;finAR=function(){const a=A();if(!a.en)return finL();a.rq=null;alTx(()=>{})};
+const finL=finAR;finAR=function(){if(!A().en)return finL();alTx(()=>{})};
+function alTestFinir(){if(!A().en){A().rq.left=0;advance(1);return render()}alTx(t=>{if(t.rq)t.rq.fin=0});render()}
 
 /* ===== MONDE PARTAGÉ : rangs, niveau, rallyes, territoire, guerre, forteresses, palais, Trône, admin =====
    Valeurs marquées PROVISOIRE : à régler ici. Tout est calculé sur les appareils des joueurs. */
@@ -2330,6 +2332,7 @@ function rallyeJoueur(r,c,parts,res){const u=r.key.slice(1),a=AUTRES[u];if(!a||M
  res.perte=fracPertes(A1);
  const pd={},eux=lignesP(D1,0).map(l=>{(pd[l.type]=pd[l.type]||[0,0,0,0,0])[l.i]=l.p;return l}),b={};
  if(k.win){let porte=0;for(const t in tr)tr[t].forEach((n,x)=>porte+=n*LOAD[x]);const veut=PILLABLE.reduce((s,x)=>s+d.r[x]*PILLAGE,0),q=veut?Math.min(1,porte/veut):0;PILLABLE.forEach(x=>b[x]=Math.floor(d.r[x]*PILLAGE*q));res.gagne=1;res.pillage=b}
+ res.pvp=1;res.tues=eux.reduce((s,l)=>s+l.p,0); /* pour les classements de combat */
  res.txt.push("Butin partagé : "+(PILLABLE.filter(x=>b[x]).map(x=>RI[x]+" "+fmt(b[x])).join(" · ")||"rien"),k.tours+" tours · facteur tactique ×"+k.fa+" contre ×"+k.fd);
  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6),moiCamp={nom:nomAl(monAl()),troupes:lignesU(A1),cmd:[],stats:[],puiss:puissDe(tr),force:r.parts?Math.round(parts.reduce((s,p)=>s+p.f,0)):0};
  const envoi={de:compte.uid,n:r.n,w:k.win?1:0,p:pd,b,att:moiCamp,fa:k.fa,fd:k.fd,tours:k.tours,dc:d.cmd};(PEND[u]=PEND[u]||{})[id]=envoi;fbdb.ref("inbox/"+u+"/"+id).set(envoi).catch(echec)}
@@ -2341,7 +2344,7 @@ function majRallyes(){if(!compte||coupe||!ALS_PRET)return;const a=monAl(),R=ALS[
   const l=Object.values(res.txt||{}).map(texteSur);if(!res.annule)l.push("Tes blessés : "+fmt(pert.bl),"Tes morts : "+fmt(pert.morts));
   const part=+res.part?.[moi()]||0;l.push("Ta part du butin : "+Math.round(part*100)+" %");
   if(res.butin!=null&&LIEUX[res.butin]){const g=butin(cible("l"+res.butin));for(const x in g)if(x in S.r)g[x]=Math.floor(g[x]*part);grant(g);l.push("Butin : "+NOMS_BUTIN(g))}if(res.pillage)grant(Object.fromEntries(PILLABLE.map(k=>[k,Math.max(0,Math.floor((+res.pillage[k]||0)*part))])));
-  if(res.gagne)evPts("conq",1000);rendre(p);delete RPT()[rid];chg=true;mail("combat",(res.annule?"Rallye annulé":res.gagne?"Victoire du rallye":"Rallye")+" — "+texteSur(r.nom),l);
+  if(res.gagne)evPts("conq",1000);if(res.pvp&&!res.annule)compterRallye(res,part);rendre(p);delete RPT()[rid];chg=true;mail("combat",(res.annule?"Rallye annulé":res.gagne?"Victoire du rallye":"Rallye")+" — "+texteSur(r.nom),l);
   const autres=Object.keys(r.parts).filter(u=>u!=moi());fbdb.ref("alliances/"+a+"/rallyes/"+rid+(autres.length?"/parts/"+moi():"")).set(null).catch(()=>{})}
  /* rallyes oubliés depuis une semaine */
  for(const[rid,r]of Object.entries(R))if(r.res&&maintenant()-r.res.t>7*J)fbdb.ref("alliances/"+a+"/rallyes/"+rid).set(null).catch(()=>{});
@@ -2468,7 +2471,7 @@ const carteMonde=rejoindreCarte;rejoindreCarte=function(){carteMonde();
 /* bandeau : rallye à rejoindre, bataille du trône */
 function majBandeau(){if(!EN_LIGNE)return;let e=$("#bd2");if(!e){e=document.createElement("div");e.id="bd2";e.style.cssText="position:fixed;left:8px;right:8px;bottom:calc(68px + env(safe-area-inset-bottom,0px));z-index:18;background:#8a1f1a;color:#fff;border-radius:12px;padding:8px 12px";document.body.appendChild(e)}
  const n=maintenant(),L=[];rallyes().forEach(([,r])=>{if(!r.res&&n<r.dep&&!r.parts?.[moi()])L.push(`<div onclick="aller('al_guerre')">📣 Rallye de ${propre(r.n)} sur ${texteSur(r.nom)} · ${hms((r.dep-n)/1000)} ›</div>`)});
- if(["melee","prep","def"].includes(MONDE.trone?.ph))L.push(`<div onclick="aller('trone')">⚔️ Bataille de Kael-Vorn en cours ›</div>`);
+ if(["melee","prep","def"].includes(MONDE.trone?.ph))L.push(`<div onclick="allerTrone()">⚔️ Bataille de Kael-Vorn en cours ›</div>`);
  const h=view=="al_guerre"||view=="trone"?"":L.join("");if(e._h!=h)e.innerHTML=e._h=h;e.style.display=h?"block":"none";if(h)document.documentElement.style.setProperty("--al",e.offsetHeight+"px");else if($("#alerte")?.style.display!="block")document.documentElement.style.setProperty("--al","0px")}
 
 /* ===== TAILLE DES MARCHES ET DES RALLYES ===== */
@@ -2867,5 +2870,63 @@ const resPeage=resolveMarch;resolveMarch=function(m){const c=cible(m.cible||"t"+
    if(q){m.cap-=q;fbdb.ref("monde/zone/peage/"+a+"/"+c.res).transaction(v=>(v||0)+q);mail("sys","Péage payé",[fmt(q)+" "+c.res+" laissés à "+nomAl(a)+"."])}}}
  resPeage(m)};
 function encaisserPeage(a){for(const k of[...KR,"cristaux"]){let pris=0;fbdb.ref("monde/zone/peage/"+a+"/"+k).transaction(v=>{pris=v||0;return 0}).then(r=>{if(r.committed&&pris)alTx(t=>t.cof[k]=(t.cof[k]||0)+pris)})}}
+
+/* ===== ACHAT EN OR : on choisit la quantité ===== */
+let QTE=1;
+const prixOr=i=>Math.ceil(SH[i][1]*(1-ds())),qteMax=i=>Math.max(1,Math.min(999,Math.floor(S.r.or/Math.max(1,prixOr(i)))));
+function majQte(i,n){QTE=Math.max(1,Math.min(qteMax(i),Math.floor(+n)||1));const p=prixOr(i)*QTE,c=$("#qte");if(c&&document.activeElement!==c)c.value=QTE;
+ const t=$("#qtot");if(t)t.textContent="Total : 🪙 "+fmt(p)+" · il te restera 🪙 "+fmt(Math.max(0,S.r.or-p))}
+bg=function(i){if(S.r.or<prixOr(i))return toast("Pas assez d’Or");QTE=1;const x=$("#md");mdFn=null;
+ x.innerHTML=`<div><h3>${SH[i][0]}</h3><p class="mu">${dg(SH[i][2])} · 🪙 ${fmt(prixOr(i))} l’unité</p><p><button class="s" onclick="majQte(${i},QTE-1)">−</button> <input id="qte" type="number" inputmode="numeric" min="1" value="1" style="width:5em;text-align:center" oninput="majQte(${i},this.value)"> <button class="s" onclick="majQte(${i},QTE+1)">+</button> <button class="s" onclick="majQte(${i},10)">10</button> <button class="s" onclick="majQte(${i},qteMax(${i}))">Max</button></p><p id="qtot"></p><div class="row"><button class="s" onclick="closeM()">Annuler</button><button onclick="acheterQte(${i})">Acheter</button></div></div>`;
+ x.style.display="flex";majQte(i,1)};
+function acheterQte(i){const n=QTE,p=prixOr(i)*n;if(S.r.or<p)return toast("Pas assez d’Or");S.r.or-=p;S.orSp+=p;for(let k=0;k<n;k++)grant(SH[i][2]);qc("s");closeM();toast(`Acheté : ${n} × ${SH[i][0]}`);save();render()}
+/* ===== NAVIGATION : tout est accessible depuis le Menu, Événements en haut ===== */
+TITRE.ev="Événements";TITRE.evp="Détail de l’événement";
+const menuAvant=V.plus;V.plus=function(){const t=(e,n,v)=>`<div class="tu" onclick="aller('${v}')"><span class="te">${e}</span><b>${n}</b></div>`;
+ const al=S.al?[["🤝","Aides","al_aide"],["💰","Coffre et dons","al_coffre"],["🔬","Recherches d’alliance","al_rech"],["⚔️","Guerre et rallyes","al_guerre"],["🛒","Boutique PA","al_bout"],["💬","Chat","al_chat"]]:[["🤝","Rejoindre une alliance","alli"]];
+ return `<div class="ql">ACCÈS RAPIDE</div><div class="tuiles">${t("🎯","Événements","ev")+t("🛒","Boutique","shop")+t("✉️","Messages","mail")}</div><div class="ql">MON ALLIANCE</div><div class="tuiles">${al.map(a=>t(...a)).join("")}</div>`+menuAvant()};
+const barreAvant=barreHaut;barreHaut=function(){barreAvant();const t=$("#top");if(!t.querySelector(".bev")){const b=document.createElement("button");b.className="tb bev";b.textContent="🎯";b.setAttribute("aria-label","Événements");b.onclick=()=>aller("ev");t.querySelector(".sp")?.after(b)}};
+/* ===== TRÔNE ET PALAIS : tout se fait depuis le lieu, sur la carte ===== */
+const ficheLieux=fiche;fiche=function(){const h=ficheLieux(),c=EN_LIGNE&&MSEL!=null&&cible(MSEL);
+ return c&&c.k=="trone"?h+`<button class="o" onclick="aller('trone')">👑 Entrer : Cour, Paroles, Épreuves et calendrier</button>`:h};
+GRP.trone="map";TITRE.trone="Le Trône";
+const versTrone=h=>h.replace(/<button[^>]*view='trone';render\(\)[^>]*>[\s\S]*?<\/button>/g,`<button class="s" onclick="allerTrone()">👑 Aller au Trône (carte)</button>`);
+const alliTr=V.alli;V.alli=function(){return versTrone(alliTr())};
+const guerreTr=V.al_guerre;V.al_guerre=function(){return versTrone(guerreTr.apply(this,arguments))};
+const menuTr=V.plus;V.plus=function(){return menuTr().replace(/<div class="tu" onclick="aller\('trone'\)">[\s\S]*?<\/div>/,"")};
+/* ===== VUE DU ROYAUME : les classements, ouverte depuis le Trône ===== */
+let ROY="puis";
+const ONGLETS=[["puis","⚔️ Puissance"],["k","💀 Soldats vaincus"],["a","🗡️ Attaques gagnées"],["d","🛡️ Défenses réussies"],["alp","🤝 Alliances"],["terr","🗺️ Territoires"],["alniv","📈 Niveau d’alliance"]];
+function lignesRoy(){const J_=[{u:compte.uid,n:compte.pseudo,f:Math.round(power()),l:castle()},...Object.entries(AUTRES).map(([u,a])=>({u,n:a.n,f:a.f,l:a.l}))];
+ const als=Object.entries(ALS),alDe=u=>als.find(([,v])=>v.membres?.[u]);
+ if(CLS_CBT.includes(ROY))return scoresCbt(semaine()).map(x=>({n:x.n,s:alDe(x.u)?nomSur(alDe(x.u)[1].nom):"Sans alliance",v:x[ROY],moi:x.u==compte.uid}));
+ if(ROY=="puis")return J_.map(j=>{const a=alDe(j.u);return{n:propre(j.n),s:a?nomSur(a[1].nom):"Sans alliance",v:j.f,moi:j.u==compte.uid}});
+ return als.map(([id,v])=>{const m=Object.entries(v.membres||{}),lx=LIEUX.map((l,i)=>[l,i]).filter(([,i])=>maitre(i)==id);
+  const val=ROY=="alp"?m.reduce((s,[u,x])=>s+(u==compte.uid?Math.round(power()):+AUTRES[u]?.f||+x.p||0),0):ROY=="terr"?lx.length:xpNiv(+v.tresor?.xp||0).lv;
+  return{n:nomSur(v.nom),s:ROY=="terr"?["ville","cap","fort","palais"].map((k,i)=>lx.filter(([l])=>l.k==k).length+" "+["ville(s)","capitale(s)","forteresse(s)","palais"][i]).join(" · "):m.length+" membre(s)",v:val,moi:!!v.membres?.[compte.uid]}})}
+V.royaume=function(){if(!EN_LIGNE||!compte)return`<p class="mu">Les classements sont disponibles en multijoueur.</p>`;
+ const l=lignesRoy().sort((a,b)=>b.v-a.v),rang=i=>["🥇","🥈","🥉"][i]||(i+1)+".",val=v=>ROY=="alniv"?"niv. "+v:fmt(v);
+ const mien=l.findIndex(x=>x.moi);
+ return`<div class="chips">${ONGLETS.map(([k,n])=>`<button class="chip ${ROY==k?"on":""}" onclick="ROY='${k}';render()">${n}</button>`).join("")}</div>`
+  +(CLS_CBT.includes(ROY)?`<p class="mu">Cette semaine, attaques entre joueurs. Remise à zéro dans ${ft(((semaine()+1)*7*J+4*J-maintenant())/1000)}. Or du top 3 : ${PRIX_CBT.map(fmt).join(" / ")}, versé la semaine suivante.</p>`:"")+(mien>=0?`<div class="box"><b>Ta place : ${mien+1} sur ${l.length}</b>${mien>0?`<div class="mu">Il te manque ${fmt(l[mien-1].v-l[mien].v+1)} pour dépasser ${l[mien-1].n}.</div>`:""}</div>`:"")
+  +(l.map((x,i)=>`<div class="cd row"><span>${rang(i)} ${x.moi?"<b>"+x.n+" (toi)</b>":x.n}<br><small class="mu">${x.s}</small></span><b>${val(x.v)}</b></div>`).join("")||`<p class="mu">Personne à classer pour l’instant.</p>`)};
+TITRE.royaume="Vue du royaume";GRP.royaume="map";
+const troneRoy=V.trone;V.trone=function(){return`<button class="o" onclick="aller('royaume')">🏆 Vue du royaume : classements</button>`+troneRoy()};
+/* ----- classements de combat, remis à zéro chaque lundi ; stockés avec les événements (règles Firebase inchangées) ----- */
+const CLS_CBT=["k","a","d"],PRIX_CBT=[15000,8000,4000]; /* or PROVISOIRE, par classement */
+const semaine=()=>Math.floor((maintenant()-4*J)/(7*J));
+function monCbt(){const s=semaine();if(S.cbt?.s!=s)S.cbt={s,k:0,a:0,d:0};return S.cbt}
+function envoyerCbt(){if(!EN_LIGNE||!compte||S.cbt?.s!=semaine())return;const{s,k,a,d}=S.cbt;fbdb.ref("evenements/cbt"+s+"/j/"+compte.uid).set({n:compte.pseudo,k,a,d}).catch(()=>{})}
+function scoresCbt(s){const o={};for(const[u,v]of Object.entries(EVS["cbt"+s]?.j||{}))o[u]={u,n:propre(v.n),k:+v.k||0,a:+v.a||0,d:+v.d||0};
+ if(S.cbt?.s==s)o[compte.uid]={u:compte.uid,n:propre(compte.pseudo),k:S.cbt.k,a:S.cbt.a,d:S.cbt.d};return Object.values(o).filter(x=>x[ROY]>0||!CLS_CBT.includes(ROY))}
+const rapportSansScore=rapportPvp;rapportPvp=function(titre,gagne,c,moi,eux,notes){rapportSansScore(titre,gagne,c,moi,eux,notes);const m=monCbt();
+ m.k+=(eux?.troupes||[]).reduce((s,l)=>s+(+l.b||0)+(+l.m||0),0);if(gagne)m[/^(Victoire|Défaite)/.test(titre)?"a":"d"]++;save();envoyerCbt()};
+/* rallye contre un joueur : victoire pour chaque participant, ennemis vaincus partagés selon les soldats envoyés */
+function compterRallye(res,part){const m=monCbt();m.k+=Math.round((+res.tues||0)*part);if(res.gagne)m.a++;save();envoyerCbt()}
+function primesCbt(){if(!EN_LIGNE||!compte||!S||!Object.keys(EVS).length)return;const s=semaine();
+ for(let w=Math.max(s-4,(S.cbtPaye||0)+1);w<s;w++){let or=0;const j=Object.entries(EVS["cbt"+w]?.j||{});
+  for(const k of CLS_CBT){const mien=+EVS["cbt"+w]?.j?.[compte.uid]?.[k]||0;if(!mien)continue;const rang=j.filter(([,v])=>+v[k]>mien).length;or+=PRIX_CBT[rang]||0}
+  S.cbtPaye=w;if(or){grant({or});mail("sys","Classements de la semaine",["Tu es dans le top 3 : +"+fmt(or)+" or."]);toast("🏆 Récompense de classement : +"+fmt(or)+" or")}save()}}
+setInterval(()=>{primesCbt();envoyerCbt()},30000);
 
 </script></body></html>
